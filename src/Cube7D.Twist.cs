@@ -98,7 +98,7 @@ namespace _3dedit {
                     Cube2[i1]=Cube[i];
                 }
             }
-            for(int i=0;i<NC;i++) Cube[i]=Cube2[i];
+            System.Buffer.BlockCopy(Cube2, 0, Cube, 0, NC);
         }
 
         public int GetLayerMask()

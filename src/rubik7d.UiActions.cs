@@ -189,16 +189,21 @@ namespace _3dedit
                 KeybindsRef.PhysicalKeyDown = (key) => { var e = new KeyEventArgs(key); KeyDownEvt(null, e); };
                 KeybindsRef.PhysicalKeyUp = (key) => { var e = new KeyEventArgs(key); KeyUpEvt(null, e); };
                 KeybindsRef.ViewportFocusRequested = () => dxControl2.Focus();
-                KeybindsRef.Show(this);
-                KeybindsRef.FormClosed += (s, fce) => { _refMenuItem.Checked = false; };
-                _refMenuItem.Checked = true;
+                KeybindsRef.Disposed += (s, e) =>
+                {
+                    KeybindsRef = null;
+                    _refMenuItem.Checked = false;
+                };
             }
+
+            if (KeybindsRef.Visible)
+                KeybindsRef.Hide();
             else
             {
-                KeybindsRef.Close();
-                KeybindsRef = null;
-                _refMenuItem.Checked = false;
+                KeybindsRef.ConsumedModifiers = GetConsumedModifiers();
+                KeybindsRef.Show(this);
             }
+            _refMenuItem.Checked = KeybindsRef.Visible;
         }
 
         void UpdateKeybindMenu(object sender, EventArgs e)

@@ -54,9 +54,12 @@ namespace _3dedit
             this.KeyPreview = true;
             this.KeyDown += (s, ke) => { if (PhysicalKeyDown != null) PhysicalKeyDown(ke.KeyCode); };
             this.KeyUp += (s, ke) => { if (PhysicalKeyUp != null) PhysicalKeyUp(ke.KeyCode); };
+        }
 
-            // Refresh when the user switches keybind layouts
-            _keybinds.ActiveLayoutChanged += (s, e) => { if (!_collapsed) Invalidate(); };
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _tooltip.Dispose();
+            base.Dispose(disposing);
         }
     }
 }

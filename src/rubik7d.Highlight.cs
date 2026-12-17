@@ -30,9 +30,10 @@ namespace _3dedit
             bool hasNColSelection = (cb_HighlightByColors.CheckState != CheckState.Unchecked)
                                     && HasSelection(NColMask, 1, 7);
             bool hasColorSelection = HasSelection(FaceMask, 1, 14);
-            int[] effectiveNColMask = (cb_HighlightByColors.CheckState != CheckState.Unchecked) ? NColMask : null;
             Dictionary<int,int> rawOrbitMask = (cb_HighlightByColors.CheckState != CheckState.Unchecked)
                 ? GetOrbitFilterMask() : null;
+            // An included orbit can implicitly select its color count.
+            int[] effectiveNColMask = hasNColSelection || rawOrbitMask != null ? NColMask : null;
 
             Dictionary<int,int> effectiveOrbitMask = null;
             if(rawOrbitMask != null && effectiveNColMask != null) {

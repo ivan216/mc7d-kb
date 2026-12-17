@@ -121,7 +121,7 @@ namespace _3dedit
         /// <summary>Convenience: sync ConsumedModifiers to the keyboard ref and redraw.</summary>
         private void RefreshKeybindsReferenceDisplay()
         {
-            if (KeybindsRef != null && !KeybindsRef.IsDisposed)
+            if (KeybindsRef != null && !KeybindsRef.IsDisposed && KeybindsRef.Visible)
             {
                 KeybindsRef.ConsumedModifiers = GetConsumedModifiers();
                 KeybindsRef.RefreshDisplay();
@@ -243,6 +243,7 @@ namespace _3dedit
                 item.Checked = item.Name == active;
             }
             RefreshStatusScrollHost();
+            RefreshKeybindsReferenceDisplay();
         }
 
         // Intercept mouse wheel on TrackBar/NumericUpDown when not focused
@@ -285,12 +286,7 @@ namespace _3dedit
 
                 if (m.Msg == WM_KEYDOWN || m.Msg == WM_KEYUP || m.Msg == WM_SYSKEYDOWN || m.Msg == WM_SYSKEYUP)
                 {
-                    var r = _form.KeybindsRef;
-                    if (r != null && !r.IsDisposed)
-                    {
-                        r.ConsumedModifiers = _form.GetConsumedModifiers();
-                        r.RefreshDisplay();
-                    }
+                    _form.RefreshKeybindsReferenceDisplay();
 
                     Control control = Control.FromChildHandle(m.HWnd);
                     if (control == null || control.FindForm() != _form)

@@ -187,10 +187,14 @@ namespace _3dedit {
 
         internal void HighlightAll(int[] ncolMask, Dictionary<int,int> orbitMask) {
             if(ncolMask == null) {
-                HighLighted.SetAll(true);
-                for(int i=0;i<NC;i++) {
-                    if(Cube[i]==0) HighLighted[i]=false;
+                if(_stickerMask == null) {
+                    _stickerMask = new System.Collections.BitArray(NC);
+                    for(int i=0;i<NC;i++)
+                        if(Cube[i]!=0) _stickerMask[i]=true;
                 }
+                // CubeObj holds a reference to HighLighted.
+                HighLighted.SetAll(false);
+                HighLighted.Or(_stickerMask);
             } else {
                 bool hasNColBlackCheck = HasBlackCheck(ncolMask, 1, 7);
 

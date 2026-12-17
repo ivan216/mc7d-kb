@@ -14,6 +14,7 @@ namespace _3dedit {
         int NC,N2;
         byte[] Cube,Cube2;
         public BitArray HighLighted;
+        BitArray _stickerMask; // Occupied positions stay fixed across twists.
         public ushort[] OrbitSig;
         public byte[] OrbitKind;
         int[] _cachedOrbitKeys; // cached by GetAllOrbitKeys, invalidated by InitCube
@@ -67,6 +68,7 @@ namespace _3dedit {
             for(int _i=0;_i<NStk;_i++) Coord[_i]=new float[28];
             StkMap=new int[NStk];
             HighLighted=new BitArray(NC);
+            _stickerMask=null;
             OrbitSig=new ushort[NC];
             OrbitKind=new byte[NC];
 

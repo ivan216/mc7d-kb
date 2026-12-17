@@ -255,21 +255,24 @@ namespace _3dedit
             ShowCube();
         }
 
+        private bool NeedsReplayHighlight() {
+            return cb_HighlightByColors.CheckState != CheckState.Unchecked
+                && (HasSelection(FaceMask, 1, 14)
+                    || HasSelection(NColMask, 1, 7)
+                    || GetOrbitFilterMask() != null
+                    || HasSelection(GripAxisMask, 1, 7)
+                    || (Cube != null && Cube.Gripped[0] != -1));
+        }
+
         private void mi_FullUndo_Click(object sender,EventArgs e) {
             if(BlockStructuredRecordingUndoRedo()) return;
             m_runUndo=true;
             int frameSkip=Math.Max(1,(int)nudUndoFrameSkip.Value);
             int frameCount=0;
             while(Cube.Undo()) {
-                bool needHL = cb_HighlightByColors.CheckState != CheckState.Unchecked
-                    && (HasSelection(FaceMask, 1, 14)
-                        || HasSelection(NColMask, 1, 7)
-                        || GetOrbitFilterMask() != null
-                        || HasSelection(GripAxisMask, 1, 7)
-                        || (Cube != null && Cube.Gripped[0] != -1));
                 frameCount++;
                 if(frameCount%frameSkip==0) {
-                    if(needHL) ProcessHighLights();
+                    if(NeedsReplayHighlight()) ProcessHighLights();
                     Redraw();
                     dxControl2.Scene.Render3DEnvironment();
                     Thread.Sleep(TRate);
@@ -277,15 +280,12 @@ namespace _3dedit
                 Application.DoEvents();
                 if(!m_runUndo) break;
             }
+            ProcessHighLights();
             // Catch-up render if the last iteration was skipped
             if(frameCount%frameSkip!=0) {
-                ShowRevStack();
-                ProcessHighLights();
-                CubeView.Dispose();
-                dxControl2.SetSceneChanged();
+                Redraw();
                 dxControl2.Scene.Render3DEnvironment();
             }
-            ProcessHighLights();
         }
 
         private void mi_FullRedo_Click(object sender,EventArgs e) {
@@ -294,15 +294,9 @@ namespace _3dedit
             int frameSkip=Math.Max(1,(int)nudUndoFrameSkip.Value);
             int frameCount=0;
             while(Cube.Redo()) {
-                bool needHL = cb_HighlightByColors.CheckState != CheckState.Unchecked
-                    && (HasSelection(FaceMask, 1, 14)
-                        || HasSelection(NColMask, 1, 7)
-                        || GetOrbitFilterMask() != null
-                        || HasSelection(GripAxisMask, 1, 7)
-                        || (Cube != null && Cube.Gripped[0] != -1));
                 frameCount++;
                 if(frameCount%frameSkip==0) {
-                    if(needHL) ProcessHighLights();
+                    if(NeedsReplayHighlight()) ProcessHighLights();
                     Redraw();
                     dxControl2.Scene.Render3DEnvironment();
                     Thread.Sleep(TRate);
@@ -310,15 +304,12 @@ namespace _3dedit
                 Application.DoEvents();
                 if(!m_runUndo) break;
             }
+            ProcessHighLights();
             // Catch-up render if the last iteration was skipped
             if(frameCount%frameSkip!=0) {
-                ShowRevStack();
-                ProcessHighLights();
-                CubeView.Dispose();
-                dxControl2.SetSceneChanged();
+                Redraw();
                 dxControl2.Scene.Render3DEnvironment();
             }
-            ProcessHighLights();
         }
 
         private void stopToolStripMenuItem_Click(object sender,EventArgs e) {
