@@ -27,11 +27,10 @@ namespace _3dedit
 
         private void ProcessHighLights()
         {
-            bool hasNColSelection = (cb_HighlightByColors.CheckState != CheckState.Unchecked)
-                                    && HasSelection(NColMask, 1, 7);
-            bool hasColorSelection = HasSelection(FaceMask, 1, 14);
-            Dictionary<int,int> rawOrbitMask = (cb_HighlightByColors.CheckState != CheckState.Unchecked)
-                ? GetOrbitFilterMask() : null;
+            CheckState mode = cb_HighlightByColors.CheckState;
+            bool enabled = mode != CheckState.Unchecked;
+            bool hasNColSelection = enabled && HasSelection(NColMask, 1, 7);
+            Dictionary<int,int> rawOrbitMask = enabled ? GetOrbitFilterMask() : null;
             // An included orbit can implicitly select its color count.
             int[] effectiveNColMask = hasNColSelection || rawOrbitMask != null ? NColMask : null;
 
@@ -79,30 +78,14 @@ namespace _3dedit
                 }
             }
 
-            if (cb_HighlightByColors.CheckState == CheckState.Checked) {
-                if (hasColorSelection || hasNColSelection)
-                    Cube.FindStickersByMask(FaceMask, true, effectiveNColMask, effectiveOrbitMask);
-                else
-                    Cube.HighlightAll(effectiveNColMask, effectiveOrbitMask);
-            } else if (cb_HighlightByColors.CheckState == CheckState.Indeterminate) {
-                if (hasColorSelection || hasNColSelection)
-                    Cube.FindStickersByMask(FaceMask, false, effectiveNColMask, effectiveOrbitMask);
-                else {
-                    if (HasSelection(GripAxisMask, 1, 7)) {
-                        Cube.HighlightAll(null, effectiveOrbitMask);
-                    } else {
-                        Cube.HighLighted.SetAll(false);
-                    }
-                    Cube.HighLightGrip();
-                    ApplyGripAxisFilters();
-                    return;
-                }
-            } else {
-                Cube.HighlightAll(null, effectiveOrbitMask);
-            }
+            // Piece and sticker modes differ only when filtering by color.
+            if (enabled && HasSelection(FaceMask, 1, 14))
+                Cube.FindStickersByMask(FaceMask, mode == CheckState.Checked, effectiveNColMask, effectiveOrbitMask);
+            else
+                Cube.HighlightAll(effectiveNColMask, effectiveOrbitMask);
 
             Cube.HighLightGrip();
-            if (cb_HighlightByColors.CheckState != CheckState.Unchecked)
+            if (enabled)
                 ApplyGripAxisFilters();
         }
 

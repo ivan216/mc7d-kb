@@ -90,8 +90,7 @@ namespace _3dedit
                         using(StructuredRecorder.Suppress()) {
                             Cube.ApplySeqReverse(RevStack[LRevStack-1,0],r);
                         }
-                        if(cb_HighlightByColors.CheckState!=CheckState.Unchecked)
-                            Cube.FindStickersByMask(FaceMask,cb_HighlightByColors.CheckState==CheckState.Checked);
+                        ProcessHighLights();
                     }
                 }
                 LRevStack--;
