@@ -81,24 +81,49 @@ namespace _3dedit {
         }
 
         public void MakeTwist(int f0,int f1,int f2,int m0) {
-            if(f0<0 || f1<0 || f2<0 || m0<=0 || f0==f1 || f0==f2 || f1==f2) {
+            if(f0<0 || f1<0 || f2<0 || f0>=D || f1>=D || f2>=D ||
+               m0<=0 || f0==f1 || f0==f2 || f1==f2) {
                 System.Windows.Forms.MessageBox.Show(string.Format("Error in twist: f0={0}, f1={1}, f2={2}, m={3}",f0,f1,f2,m0));
                 return;
             }
 
-            int m1=1<<(N-1);
-            int m=(m0&1)+(m0<<1)+((m0&m1)<<2);
-            int c0=Pow(N2,f0),c1=Pow(N2,f1),c2=Pow(N2,f2);
-            for(int i=0;i<NC;i++) {
-                int k=(i/c0)%N2;
-                if((m&(1<<k))==0) Cube2[i]=Cube[i];
-                else {
-                    int d1=(i/c1)%N2,d2=(i/c2)%N2;
-                    int i1=i+(N+1-d2-d1)*c1+(d1-d2)*c2;
-                    Cube2[i1]=Cube[i];
+            // Each outer layer also moves the adjacent face in the padded grid.
+            int outerBit=1<<(N-1);
+            int layers=(m0&1)+(m0<<1)+((m0&outerBit)<<2);
+            int grip=Pow(N2,f0), dx=Pow(N2,f1), dy=Pow(N2,f2);
+
+            // An origin has grip digit = layer and both rotation digits = 0 in base N2.
+            // The four loops vary the digits between and outside these three fixed axes.
+            int low=System.Math.Min(grip,System.Math.Min(dx,dy));
+            int high=System.Math.Max(grip,System.Math.Max(dx,dy));
+            int mid=grip+dx+dy-low-high;
+            for(int layer=0;layer<N2;layer++) {
+                if((layers&(1<<layer))==0) continue;
+                for(int a=layer*grip;a<NC;a+=high*N2)
+                    for(int b=a;b<a+high;b+=mid*N2)
+                        for(int c=b;c<b+mid;c+=low*N2)
+                            for(int origin=c;origin<c+low;origin++)
+                                RotatePlane(Cube,origin,dx,dy,N2);
+            }
+        }
+
+        static void RotatePlane(byte[] cube,int origin,int dx,int dy,int size) {
+            int last=size-1;
+            // (x,y) -> (last-y,x). This rectangle visits each four-cycle once,
+            // leaving the fixed center untouched for odd sizes.
+            for(int x=0;x<size/2;x++) {
+                int a=origin+x*dx;
+                int b=origin+last*dx+x*dy;
+                int c=origin+(last-x)*dx+last*dy;
+                int d=origin+(last-x)*dy;
+                for(int y=0;y<(size+1)/2;y++,a+=dy,b-=dx,c-=dy,d+=dx) {
+                    byte tmp=cube[d];
+                    cube[d]=cube[c];
+                    cube[c]=cube[b];
+                    cube[b]=cube[a];
+                    cube[a]=tmp;
                 }
             }
-            System.Buffer.BlockCopy(Cube2, 0, Cube, 0, NC);
         }
 
         public int GetLayerMask()
