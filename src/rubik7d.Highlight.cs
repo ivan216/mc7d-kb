@@ -25,93 +25,23 @@ namespace _3dedit
             return false;
         }
 
-        private void ProcessHighLights()
+        private void RefreshRecenterHighlights()
         {
-            CheckState mode = cb_HighlightByColors.CheckState;
-            bool enabled = mode != CheckState.Unchecked;
-            bool hasNColSelection = enabled && HasSelection(NColMask, 1, 7);
-            Dictionary<int,int> rawOrbitMask = enabled ? GetOrbitFilterMask() : null;
-            // An included orbit can implicitly select its color count.
-            int[] effectiveNColMask = hasNColSelection || rawOrbitMask != null ? NColMask : null;
-
-            Dictionary<int,int> effectiveOrbitMask = null;
-            if(rawOrbitMask != null && effectiveNColMask != null) {
-                bool ncolCloned = false;
-                int[] allOrbitKeys = null;
-
-                foreach(KeyValuePair<int,int> kv in rawOrbitMask) {
-                    int orbitKey = kv.Key;
-                    int chipVal = kv.Value;
-                    int c = Cube7D.GetStkNColsFromOrbitKey(orbitKey);
-                    if(effectiveNColMask[c] == -1) continue;
-
-                    if(chipVal == -1) {
-                        if(effectiveOrbitMask == null)
-                            effectiveOrbitMask = new Dictionary<int,int>();
-                        if(!effectiveOrbitMask.ContainsKey(orbitKey))
-                            effectiveOrbitMask[orbitKey] = -1;
-                    } else {
-                        if(effectiveNColMask[c] == 0) {
-                            if(!ncolCloned) {
-                                effectiveNColMask = (int[])effectiveNColMask.Clone();
-                                ncolCloned = true;
-                            }
-                            effectiveNColMask[c] = 1;
-                        }
-
-                        if(allOrbitKeys == null)
-                            allOrbitKeys = Cube.GetAllOrbitKeys();
-                        foreach(int other in allOrbitKeys) {
-                            if(Cube7D.GetStkNColsFromOrbitKey(other) != c) continue;
-                            if(other == orbitKey) continue;
-
-                            int otherVal;
-                            bool hasOther = rawOrbitMask.TryGetValue(other, out otherVal);
-                            if(!hasOther || otherVal <= 0) {
-                                if(effectiveOrbitMask == null)
-                                    effectiveOrbitMask = new Dictionary<int,int>();
-                                if(!effectiveOrbitMask.ContainsKey(other))
-                                    effectiveOrbitMask[other] = -1;
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Piece and sticker modes differ only when filtering by color.
-            if (enabled && HasSelection(FaceMask, 1, 14))
-                Cube.FindStickersByMask(FaceMask, mode == CheckState.Checked, effectiveNColMask, effectiveOrbitMask);
-            else
-                Cube.HighlightAll(effectiveNColMask, effectiveOrbitMask);
-
-            Cube.HighLightGrip();
-            if (enabled)
-                ApplyGripAxisFilters();
+            // Only axis filters and the held grip depend on the current orientation.
+            if (AltHighlight) return;
+            if (Cube.Gripped[0] != -1 || (cb_HighlightByColors.CheckState != CheckState.Unchecked
+                && HasSelection(GripAxisMask, 1, Cube.D)))
+                ProcessHighLights();
         }
 
-        private void ApplyGripAxisFilters()
+        private void ProcessHighLights()
         {
-            if (Cube == null) return;
-            if(!HasSelection(GripAxisMask, 1, 7)) return;
-
-            for (int axis = 1; axis <= Cube.D; axis++)
-            {
-                int maskVal = GripAxisMask[axis];
-                if (maskVal == 0) continue;
-
-                int rawMask = GripLayerNum[axis];
-                if (rawMask == 0) continue;
-
-                int m0 = rawMask >= 0 ? rawMask : Cube.reverse(-rawMask);
-                bool inverted = (axis == 2 || axis == 5);
-                if (inverted) m0 = Cube.reverse(m0);
-
-                int oriented = Cube.Orient[axis - 1];
-                if (oriented > 0) m0 = Cube.reverse(m0);
-
-                int f0 = Math.Abs(oriented) - 1;
-                Cube.ApplyGripHighlightToAxis(f0, m0, maskVal == -1);
-            }
+            AltHighlight = false;
+            CheckState mode = cb_HighlightByColors.CheckState;
+            bool enabled = mode != CheckState.Unchecked;
+            Cube.UpdateHighlights(enabled ? FaceMask : null, mode == CheckState.Checked,
+                enabled ? NColMask : null, enabled ? GetOrbitFilterMask() : null,
+                enabled ? GripAxisMask : null, GripLayerNum);
         }
 
         public void ProcessClick(MouseEventArgs e){

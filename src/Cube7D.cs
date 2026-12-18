@@ -69,6 +69,7 @@ namespace _3dedit {
             StkMap=new int[NStk];
             HighLighted=new BitArray(NC);
             _stickerMask=null;
+            _filteredMask=null;
             OrbitSig=new ushort[NC];
             OrbitKind=new byte[NC];
 

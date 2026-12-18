@@ -1,0 +1,169 @@
+// Build Release x86, then run from the repository root in a VS Developer Command Prompt:
+// csc /nologo /platform:x86 /out:bin\x86\Release\HighlightRegression.exe /r:bin\x86\Release\mc7d.exe tests\HighlightRegression.cs
+// bin\x86\Release\HighlightRegression.exe
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using _3dedit;
+
+class HighlightRegression {
+    readonly Cube7D cube = new Cube7D();
+    readonly int[] colors = new int[15], cubies = new int[8], axes = new int[8], layers = new int[8];
+    readonly Dictionary<int,int> orbits = new Dictionary<int,int>();
+    readonly int[] stride = new int[7];
+    BitArray rendered;
+    byte[] cells;
+    int checks;
+
+    // Independent reference: start at a sticker, find its piece and inspect both
+    // neighbors on every axis. No traversal order, lookup tables or cached masks.
+    bool MatchesColors(int i, bool byPiece) {
+        if (!byPiece) return colors[cells[i]] > 0 || (colors[cells[i]] == 0 && Array.IndexOf(colors, 1) < 0);
+        int center = i;
+        for (int a = 0; a < cube.D; a++) {
+            int x = i / stride[a] % (cube.N + 2);
+            if (x == 0) center += stride[a];
+            if (x == cube.N + 1) center -= stride[a];
+        }
+        for (int c = 1; c <= 14; c++) {
+            if (colors[c] == 0 || (c - 1) % 7 >= cube.D) continue;
+            bool found = false;
+            for (int a = 0; a < cube.D; a++)
+                if (cells[center - stride[a]] == c || cells[center + stride[a]] == c) found = true;
+            if (found != (colors[c] > 0)) return false;
+        }
+        return true;
+    }
+
+    bool MatchesOrbit(int i) {
+        int key = Cube7D.BuildOrbitKey(cube.OrbitSig[i], cube.OrbitKind[i]);
+        int count = key & 7;
+        if (cubies[count] < 0) return false;
+        bool limited = Array.IndexOf(cubies, 1) >= 0;
+        bool selectedSibling = false;
+        foreach (var item in orbits) {
+            if (item.Value < 0 && item.Key == key) return false;
+            if (item.Value <= 0 || cubies[item.Key & 7] < 0) continue;
+            if (item.Key == key) return true;
+            if ((item.Key & 7) == count) selectedSibling = true;
+            limited = true;
+        }
+        return !selectedSibling && (!limited || cubies[count] > 0);
+    }
+
+    int Layer(int i, int axis) {
+        int x = i / stride[axis - 1] % (cube.N + 2);
+        return Math.Max(1, Math.Min(cube.N, x));
+    }
+
+    bool MatchesGrip(int i) {
+        for (int a = 1; a <= cube.D; a++) {
+            if (axes[a] == 0 || layers[a] == 0) continue;
+            int absolute = cube.Orient[a - 1];
+            int x = Layer(i, Math.Abs(absolute));
+            bool flip = (absolute > 0) ^ (a == 2 || a == 5) ^ (layers[a] < 0);
+            int bit = flip ? cube.N - x : x - 1;
+            bool selected = (Math.Abs(layers[a]) & (1 << bit)) != 0;
+            if (selected != (axes[a] > 0)) return false;
+        }
+        int held, mask;
+        cube.NormGrip(out held, out mask);
+        return held == -1 || (mask & (1 << (Layer(i, held) - 1))) != 0;
+    }
+
+    void Check() {
+        foreach (bool byPiece in new bool[] { false, true }) {
+            // Simulate temporary mouse highlighting replacing the renderer's contents.
+            rendered.SetAll(byPiece);
+            cube.UpdateHighlights(colors, byPiece, cubies, orbits.Count == 0 ? null : orbits, axes, layers);
+            if (rendered != cube.HighLighted) throw new Exception("Lost renderer reference");
+            for (int i = 0; i < cells.Length; i++) {
+                bool expected = cells[i] != 0 && MatchesOrbit(i) && MatchesGrip(i) && MatchesColors(i, byPiece);
+                if (rendered[i] != expected)
+                    throw new Exception(string.Format("{0}^{1}, check {2}, piece={3}, cell {4}", cube.N, cube.D, checks, byPiece, i));
+            }
+            checks++;
+        }
+    }
+
+    void Run(int n, int d) {
+        cube.Init(n, d);
+        int[] map;
+        float[][] coords;
+        cube.GetStickers(out cells, out map, out coords, out rendered);
+        stride[0] = 1;
+        for (int a = 1; a < d; a++) stride[a] = stride[a - 1] * (n + 2);
+        // The previous puzzle ended with the same filter. Init must drop its mask.
+        cubies[2] = 1;
+        Check();
+        cubies[2] = 0;
+        Check();
+        cube.MakeTwist(0, 1, 2, 1);
+        foreach (int key in cube.GetAllOrbitKeys()) {
+            int c = key & 7;
+            orbits[key] = 1;
+            Check();
+            // Mutate the dictionary in place without changing the effective count.
+            cubies[c] = 1;
+            orbits[key] = -1;
+            Check();
+            orbits[key] = 1;
+            cubies[c] = -1;
+            Check();
+            cubies[c] = 0;
+            orbits[key] = -1;
+            Check();
+            orbits.Clear();
+        }
+        int[] keys = cube.GetAllOrbitKeys();
+        for (int i = 0; i < keys.Length; i++) {
+            orbits[keys[i]] = 1;
+            if (i + 1 < keys.Length) orbits[keys[i + 1]] = -1;
+            Check();
+        }
+        orbits.Clear();
+        colors[1] = colors[2] = 1;
+        colors[8] = -1;
+        Check();
+        cube.MakeTwist(2, 0, 1, 3);
+        Check();
+        colors[1] = colors[2] = 0;
+        Check();
+        cubies[2] = 1;
+        orbits[keys[0]] = 1;
+        Check();
+        cube.Grip(2, 1);
+        Check();
+        cube.LayerOverrides.Add(new Keybindings.Layer(-1));
+        Check();
+        cube.Grip(-1, 1);
+        cube.LayerOverrides.Clear();
+        orbits.Clear();
+        cubies[2] = colors[8] = 0;
+        for (int a = 1; a <= d; a++) {
+            axes[a] = 1;
+            layers[a] = -1;
+            Check();
+            cube.RotateCubeByFacet(a == 1 ? -2 : a);
+            Check();
+            axes[a] = -1;
+            layers[a] = 3;
+            Check();
+            axes[a] = 0;
+        }
+        Check();
+        cubies[2] = 1;
+        Check();
+    }
+
+    static void Main() {
+        var test = new HighlightRegression();
+        test.Run(2, 4);
+        test.Run(5, 4);
+        test.Run(8, 4); // Includes chiral orbit pairs.
+        test.Run(4, 5);
+        test.Run(3, 6);
+        test.Run(3, 7);
+        Console.WriteLine("Passed {0} highlight checks", test.checks);
+    }
+}
