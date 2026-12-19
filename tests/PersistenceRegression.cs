@@ -1,0 +1,102 @@
+// After building Release x86, run from the repository root in a VS Developer Command Prompt:
+// csc /nologo /platform:x86 /out:bin\x86\Release\PersistenceRegression.exe /r:bin\x86\Release\mc7d.exe tests\PersistenceRegression.cs
+// bin\x86\Release\PersistenceRegression.exe
+using System;
+using System.IO;
+using _3dedit;
+
+static class PersistenceRegression {
+    static void Check(bool ok,string message) {
+        if(!ok) throw new Exception(message);
+    }
+
+    static Cube7D Load(string path) {
+        string error;
+        Cube7D loaded;
+        Check(Cube7D.TryLoad(path,out loaded,out error),error);
+        Check(error==null,"Error returned for a valid log");
+        return loaded;
+    }
+
+    static void Reject(string path) {
+        string error;
+        Cube7D loaded;
+        Check(!Cube7D.TryLoad(path,out loaded,out error) && loaded==null && !String.IsNullOrEmpty(error),
+            "Invalid log accepted or missing error");
+    }
+
+    static void Run(string dir) {
+        string path=Path.Combine(dir,"progress.log");
+        string copy=Path.Combine(dir,"copy.log");
+        string error;
+        Cube7D cube=new Cube7D();
+        cube.Init(3,5);
+        Check(cube.TrySave(path,false,out error),error);
+        Check(Load(path).LSeq==0,"Empty history");
+
+        cube.StartMacro();
+        cube.Twist(1,2,3,1);
+        cube.StopMacro();
+        cube.LShuffle=cube.LPtr;
+        cube.Twist(2,3,4,2);
+        cube.StartMacro();
+        cube.Twist(3,4,5,4);
+        cube.StopMacro();
+        cube.Undo();
+        cube.CTime=1234567890000L;
+        Check(cube.TrySave(path,false,out error),error);
+        string original=File.ReadAllText(path);
+        Check(!new Cube7D().TrySave(path,false,out error) && !String.IsNullOrEmpty(error),
+            "Uninitialized puzzle overwrote a valid log");
+        Cube7D loaded=Load(path);
+        loaded.Save(copy);
+        Check(File.ReadAllText(copy)==original,"Full log round trip");
+        Check(loaded.Redo() && loaded.Undo() && loaded.LPtr==cube.LPtr,"Macro redo/undo");
+
+        cube.SaveStripMarkers(copy);
+        Cube7D flat=Load(copy);
+        Check(flat.LShuffle==1 && flat.LPtr==2 && flat.LSeq==3 && flat.CTime==cube.CTime,
+            "Stripped history positions or time");
+        Check(flat.Seq[0]==cube.Seq[1] && flat.Seq[1]==cube.Seq[3] && flat.Seq[2]==cube.Seq[5],
+            "Stripped history");
+        File.Delete(copy);
+
+        // A sharing violation blocks replacement after the temporary log is complete.
+        cube.Redo();
+        using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)) {
+            foreach(bool strip in new bool[]{false,true})
+                Check(!cube.TrySave(path,strip,out error) && !String.IsNullOrEmpty(error),
+                    "Locked save did not fail with a reason");
+        }
+        Check(File.ReadAllText(path)==original,"Replacement failure changed old file");
+        // Simulate a failure during serialization, before replacement.
+        cube.LSeq=cube.Seq.Length+1;
+        Check(!cube.TrySave(path,false,out error) && !String.IsNullOrEmpty(error),"Write failure");
+        Check(Directory.GetFiles(dir).Length==1 && File.ReadAllText(path)==original,"Cleanup or old file");
+        Check(Load(path).LPtr==4,"Old log no longer readable");
+
+        Reject(copy);
+        File.WriteAllText(copy,"MC7D 7 3 0 0 0\r\n123");
+        Reject(copy);
+        File.WriteAllText(copy,original.Replace("#time 123456789","#time 123456788"));
+        Reject(copy);
+        File.WriteAllText(copy,original.Substring(0,original.IndexOf("*")+1));
+        Reject(copy);
+        File.WriteAllText(copy,original.Replace("m[ ","bad "));
+        Reject(copy);
+        File.WriteAllText(copy,"MagicCube4D 1 0 1 {4,3,3} 3\r\n*\r\n0,1,1.\r\n");
+        Check(Load(copy).D==4,"MC4D import");
+        File.WriteAllText(copy,"MagicCube4D invalid\r\n");
+        Reject(copy);
+        File.Delete(copy);
+        File.Delete(path);
+    }
+
+    static void Main() {
+        string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        Run(dir);
+        Directory.Delete(dir);
+        Console.WriteLine("Passed persistence checks");
+    }
+}
