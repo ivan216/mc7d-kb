@@ -55,9 +55,7 @@ namespace _3dedit
             for(int i=0;i<15;i++) FaceMask[i]=0;
             for(int i=1;i<=7;i++) { GripAxisMask[i]=0; GripLayerNum[i]=1; }
 
-            m_orbChipMap=new Dictionary<int,CheckBox>();
             m_orbitMaskCache=new Dictionary<int,int>();
-            m_pendingOrbitChipStates=new Dictionary<int,CheckState>();
 
             LoadSettings("MC7D_settings.txt");
             Macros=new CMacroFile(GetDim(),GetSize());

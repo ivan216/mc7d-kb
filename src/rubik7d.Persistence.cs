@@ -46,7 +46,7 @@ namespace _3dedit
             qSolved=Cube.CheckCube();
             SetDim(Cube.D);
             SetSize(Cube.N);
-            RebuildOrbitChips(false);
+            UpdateOrbitChips();
             ShowCube();
             dxControl2.ParkCamera(true);
 

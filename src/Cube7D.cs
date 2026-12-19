@@ -17,8 +17,7 @@ namespace _3dedit {
         BitArray _stickerMask; // Occupied positions stay fixed across twists.
         public ushort[] OrbitSig;
         public byte[] OrbitKind;
-        int[] _cachedOrbitKeys; // cached by GetAllOrbitKeys, invalidated by InitCube
-        bool _orbitKeysDirty = true;
+        int[] _cachedOrbitKeys;
 
         const int OrbitSigMask = 0x7FFF;
         const int OrbitKindShift = 15;
@@ -83,6 +82,7 @@ namespace _3dedit {
             _filteredMask=null;
             OrbitSig=new ushort[NC];
             OrbitKind=new byte[NC];
+            _cachedOrbitKeys=null;
 
             Orient=new int[7];
             for(int i=0;i<D;i++) Orient[i]=i+1;

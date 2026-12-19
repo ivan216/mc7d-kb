@@ -104,31 +104,35 @@ namespace _3dedit {
         }
 
         void InitCube() {
-            for(int i=0;i<NC;i++) {
-                int a=i,b=0;
-                int nst=0;
-                int t1=0,t2=0,t3=0,t4=0;
-                for(int n=1;n<=D;n++) {
-                    int p=a%N2; a/=N2;
-                    if(p==0 || p==N2-1) {
-                        if(b==0) b=p==0 ? n : n+7;
-                        else b=-1;
-                        nst++;
-                    } else if(p==1 || p==N) nst++;
-                    else {
-                        int tier=(p-1<N-p) ? (p-1) : (N-p);
-                        if(tier==1) t1++;
-                        else if(tier==2) t2++;
-                        else if(tier==3) t3++;
-                        else if(tier==4) t4++;
-                    }
-                }
-                Cube[i]=(byte)(b<0 ? 0 : b);
-                OrbitSig[i]=(ushort)(nst|(t1<<3)|(t2<<6)|(t3<<9)|(t4<<12));
-                OrbitKind[i]=BuildOrbitKind(i,nst);
-            }
+            // Three bits per tier: up to seven axes can contribute without a carry.
+            int[] tierBits=new int[N+1];
+            for(int p=1;p<=N;p++) tierBits[p]=1 << (3*Math.Min(p-1,N-p));
+            FillCube(D,0,0,0,tierBits);
+            if(D<=N/2) InitOrbitKinds();
             HighLighted.SetAll(true);
-            _orbitKeysDirty = true;
+        }
+
+        // Visit the padded lattice in storage order, sharing the higher axes' totals.
+        // Color: 0 = no sticker axis yet, -1 = multiple (empty), positive = face.
+        int FillCube(int axis,int start,int color,int sig,int[] tierBits) {
+            if(axis>1) {
+                start=FillCube(axis-1,start,color==0 ? axis : -1,sig+1,tierBits);
+                for(int p=1;p<=N;p++)
+                    start=FillCube(axis-1,start,color,sig+tierBits[p],tierBits);
+                return FillCube(axis-1,start,color==0 ? axis+7 : -1,sig+1,tierBits);
+            }
+
+            // Write the innermost row without a recursive call per cell.
+            Cube[start]=(byte)(color==0 ? 1 : 0);
+            OrbitSig[start++]=(ushort)(sig+1);
+            byte face=(byte)Math.Max(color,0);
+            for(int p=1;p<=N;p++) {
+                Cube[start]=face;
+                OrbitSig[start++]=(ushort)(sig+tierBits[p]);
+            }
+            Cube[start]=(byte)(color==0 ? 8 : 0);
+            OrbitSig[start++]=(ushort)(sig+1);
+            return start;
         }
 
         void InitStkMap() {

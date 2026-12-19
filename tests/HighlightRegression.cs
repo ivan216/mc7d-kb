@@ -86,6 +86,38 @@ class HighlightRegression {
         }
     }
 
+    // Decode each position independently of the recursive initializer. The sign
+    // product vanishes for a center coordinate or any repeated magnitude.
+    void CheckInitialOrbits() {
+        var keys = new HashSet<int>();
+        int[] magnitudes = new int[cube.D];
+        for (int i = 0; i < cells.Length; i++) {
+            int faces = 0, color = 0, sig = 0, sign = 1;
+            for (int a = 0; a < cube.D; a++) {
+                int p = i / stride[a] % (cube.N + 2);
+                if (p == 0 || p == cube.N + 1) {
+                    faces++;
+                    color = a + (p == 0 ? 1 : 8);
+                }
+                int coord = 2 * Layer(i, a + 1) - (cube.N + 1);
+                magnitudes[a] = Math.Abs(coord);
+                int tier = (cube.N - 1 - magnitudes[a]) / 2;
+                sig += 1 << (3 * tier);
+                sign *= Math.Sign(coord);
+                for (int b = 0; b < a; b++) sign *= Math.Sign(magnitudes[a] - magnitudes[b]);
+            }
+            if (cells[i] != (faces == 1 ? color : 0) || cube.OrbitSig[i] != sig)
+                throw new Exception("Initial color/signature at " + i);
+            if (faces != 1) continue;
+            int kind = sign == 0 ? 0 : sign > 0 ? 1 : 2;
+            if (cube.OrbitKind[i] != kind) throw new Exception("Chirality at " + i);
+            keys.Add(Cube7D.BuildOrbitKey((ushort)sig, kind));
+        }
+        int[] actual = cube.GetAllOrbitKeys();
+        if (keys.Count != actual.Length || !keys.SetEquals(actual))
+            throw new Exception("Missing, duplicate or unexpected orbit");
+    }
+
     void Run(int n, int d) {
         cube.Init(n, d);
         int[] map;
@@ -93,6 +125,7 @@ class HighlightRegression {
         cube.GetStickers(out cells, out map, out coords, out rendered);
         stride[0] = 1;
         for (int a = 1; a < d; a++) stride[a] = stride[a - 1] * (n + 2);
+        CheckInitialOrbits();
         // The previous puzzle ended with the same filter. Init must drop its mask.
         cubies[2] = 1;
         Check();
@@ -161,6 +194,7 @@ class HighlightRegression {
         test.Run(2, 4);
         test.Run(5, 4);
         test.Run(8, 4); // Includes chiral orbit pairs.
+        test.Run(9, 4); // Also has a center tier, which cannot split.
         test.Run(4, 5);
         test.Run(3, 6);
         test.Run(3, 7);

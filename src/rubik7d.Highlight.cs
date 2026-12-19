@@ -15,7 +15,7 @@ namespace _3dedit
         Dictionary<int,CheckBox> m_orbChipMap; // orbit key -> chip checkbox
         int[] GripAxisMask = new int[8];  // index 1..7, -1=exclude, 0=neutral, 1=include
         Dictionary<int,int> m_orbitMaskCache; // reused by GetOrbitFilterMask
-        Dictionary<int,CheckState> m_pendingOrbitChipStates; // persisted across chip rebuilds
+        int m_orbitSize, m_orbitDimension;
         int[] GripLayerNum = new int[8];  // index 1..7, layer numbers 1..N
 
         private bool HasSelection(int[] mask, int startIndex, int endIndex) {
@@ -181,122 +181,78 @@ namespace _3dedit
             }
         }
 
-        private int CompareOrbitKeysForUi(int a, int b) {
-            ushort sigA = Cube7D.GetTierSigFromOrbitKey(a);
-            ushort sigB = Cube7D.GetTierSigFromOrbitKey(b);
-            int t1a = (sigA >> 3) & 7, t1b = (sigB >> 3) & 7; if(t1a != t1b) return t1a.CompareTo(t1b);
-            int t2a = (sigA >> 6) & 7, t2b = (sigB >> 6) & 7; if(t2a != t2b) return t2a.CompareTo(t2b);
-            int t3a = (sigA >> 9) & 7, t3b = (sigB >> 9) & 7; if(t3a != t3b) return t3a.CompareTo(t3b);
-            int t4a = (sigA >> 12) & 7, t4b = (sigB >> 12) & 7; if(t4a != t4b) return t4a.CompareTo(t4b);
+        // Opening a log clears selections. Reset and Scramble keep the current chips.
+        void UpdateOrbitChips() {
+            if(m_orbChipMap==null || Cube==null) return;
+            m_pnlOrbitFilters.AutoScrollPosition=Point.Empty;
+            if(m_orbitSize==Cube.N && m_orbitDimension==Cube.D) {
+                ResetOrbitChips();
+                return;
+            }
 
-            int kindA = Cube7D.GetOrbitKind(a);
-            int kindB = Cube7D.GetOrbitKind(b);
-            if(kindA == kindB) return 0;
-            if(kindA == 0) return -1;
-            if(kindB == 0) return 1;
-            return kindA.CompareTo(kindB);
-        }
-
-        private void CaptureOrbitChipStates() {
-            if(m_orbChipMap == null) return;
-            if(m_orbChipMap.Count == 0) return;
-            m_pendingOrbitChipStates.Clear();
-            foreach(var kv in m_orbChipMap) {
-                if(kv.Value.CheckState != CheckState.Indeterminate)
-                    m_pendingOrbitChipStates[kv.Key] = kv.Value.CheckState;
+            m_pnlOrbitFilters.SuspendLayout();
+            try {
+                var controls=m_pnlOrbitFilters.Controls;
+                while(controls.Count>0) controls[controls.Count-1].Dispose();
+                m_orbChipMap.Clear();
+                CreateOrbitChips();
+                m_orbitSize=Cube.N;
+                m_orbitDimension=Cube.D;
+            } finally {
+                m_pnlOrbitFilters.ResumeLayout(true);
             }
         }
 
-        private void ApplyPendingOrbitChipStates() {
-            if(m_orbChipMap == null || m_pendingOrbitChipStates == null) return;
-            foreach(var kv in m_pendingOrbitChipStates) {
-                CheckBox chip;
-                if(m_orbChipMap.TryGetValue(kv.Key, out chip))
-                    chip.CheckState = kv.Value;
-            }
-        }
-
-        void RebuildOrbitChips() {
-            RebuildOrbitChips(true);
-        }
-
-        void RebuildOrbitChips(bool preserveState) {
-            if(preserveState) CaptureOrbitChipStates();
-            else m_pendingOrbitChipStates.Clear();
-            m_pnlOrbitFilters.Controls.Clear();
-            m_orbChipMap.Clear();
-
-            if(Cube==null) return;
-
-            int[] allOrbitKeys = Cube.GetAllOrbitKeys();
-            if(allOrbitKeys.Length==0) return;
-
+        void CreateOrbitChips() {
+            const int left=40, gap=8;
+            int x=left, y=3, rowHeight=0, group=0;
+            int panelWidth=m_pnlOrbitFilters.ClientSize.Width;
+            // While layout is suspended the previous puzzle's scrollbar can still be present.
+            if(m_pnlOrbitFilters.VerticalScroll.Visible) panelWidth+=SystemInformation.VerticalScrollBarWidth;
             int maxTier=(Cube.N-1)/2;
-
-            List<int>[] groups=new List<int>[8];
-            for(int c=1;c<=7;c++) groups[c]=new List<int>();
-            for(int i=0;i<allOrbitKeys.Length;i++) {
-                int cVal=Cube7D.GetStkNColsFromOrbitKey(allOrbitKeys[i]);
-                if(cVal>=1 && cVal<=7) groups[cVal].Add(allOrbitKeys[i]);
-            }
-
-            int y=3, gap=8;
-            int orbitTabIndex = 0;
-            int panelW=m_pnlOrbitFilters.ClientSize.Width;
-            System.Drawing.Font font7=new System.Drawing.Font("Microsoft Sans Serif",8f);
-            m_setgeom = true;
-
-            for(int c=1;c<=7;c++) {
-                if(groups[c].Count==0) continue;
-
-                var lbl=new Label();
-                lbl.Text="C"+c+":";
-                lbl.Location=new System.Drawing.Point(3,y);
-                lbl.Font=font7;
-                lbl.AutoSize=true;
-                lbl.TextAlign=ContentAlignment.MiddleLeft;
-                lbl.TabStop = false;
-                m_pnlOrbitFilters.Controls.Add(lbl);
-
-                groups[c].Sort(CompareOrbitKeysForUi);
-
-                int x=40;
-                int rowH=0;
-                foreach(int orbitKey in groups[c]) {
-                    var chip=new CheckBox();
-                    chip.Text=Cube7D.FormatOrbitKeyLabel(orbitKey,maxTier);
-                    chip.Font=font7;
-                    chip.ThreeState=true;
-                    chip.CheckState=CheckState.Indeterminate;
-                    chip.Tag=orbitKey;
-                    chip.CheckStateChanged+=ChipOrbit_CheckStateChanged;
-                    chip.AutoSize=true;
-                    chip.TabIndex=orbitTabIndex++;
-                    chip.Location=new System.Drawing.Point(x,y);
-                    m_pnlOrbitFilters.Controls.Add(chip);
-                    m_orbChipMap[orbitKey]=chip;
-
-                    if(rowH < chip.Height+gap) rowH=chip.Height+gap;
-
-                    int chipW=Math.Max(chip.Width,30);
-                    if(x+chipW>panelW) { x=40; y+=rowH; chip.Location=new System.Drawing.Point(x,y); }
-                    x+=chipW+gap;
+            foreach(int key in Cube.GetAllOrbitKeys()) {
+                int count=Cube7D.GetStkNColsFromOrbitKey(key);
+                if(count!=group) {
+                    if(group!=0) y+=rowHeight+4;
+                    group=count;
+                    x=left;
+                    rowHeight=0;
+                    var label=new Label();
+                    label.Text="C"+count+":";
+                    label.Location=new Point(3,y);
+                    label.Font=m_lblOrbitFilters.Font;
+                    label.AutoSize=true;
+                    label.TextAlign=ContentAlignment.MiddleLeft;
+                    label.TabStop=false;
+                    m_pnlOrbitFilters.Controls.Add(label);
                 }
-                y+=rowH+4;
-            }
 
-            if(preserveState) ApplyPendingOrbitChipStates();
-            m_setgeom = false;
+                var chip=new CheckBox();
+                chip.Text=Cube7D.FormatOrbitKeyLabel(key,maxTier);
+                chip.Font=m_lblOrbitFilters.Font;
+                chip.ThreeState=true;
+                chip.CheckState=CheckState.Indeterminate;
+                chip.CheckStateChanged+=ChipOrbit_CheckStateChanged;
+                chip.AutoSize=true;
+                chip.TabIndex=m_orbChipMap.Count;
+                m_pnlOrbitFilters.Controls.Add(chip);
+                m_orbChipMap.Add(key,chip);
+
+                // AutoSize is deferred until ResumeLayout, including on first load.
+                Size size=chip.PreferredSize;
+                rowHeight=Math.Max(rowHeight,size.Height+gap);
+                int width=Math.Max(size.Width,30);
+                if(x!=left && x+width>panelWidth) {
+                    x=left;
+                    y+=rowHeight;
+                }
+                chip.Location=new Point(x,y);
+                x+=width+gap;
+            }
         }
 
         void ChipOrbit_CheckStateChanged(object sender,EventArgs e) {
             if(m_setgeom) return;
-            CheckBox chip = sender as CheckBox;
-            if(chip != null && chip.Tag is int) {
-                int orbitKey = (int)chip.Tag;
-                if(chip.CheckState == CheckState.Indeterminate) m_pendingOrbitChipStates.Remove(orbitKey);
-                else m_pendingOrbitChipStates[orbitKey] = chip.CheckState;
-            }
             ProcessHighLights();
             Redraw();
         }
@@ -318,10 +274,13 @@ namespace _3dedit
         }
 
         void ResetOrbitChips() {
-            m_pendingOrbitChipStates.Clear();
-            if(m_orbChipMap==null) return;
-            foreach(var chip in m_orbChipMap.Values) {
-                chip.CheckState=CheckState.Indeterminate;
+            bool wasSetting=m_setgeom;
+            m_setgeom=true;
+            try {
+                foreach(var chip in m_orbChipMap.Values)
+                    chip.CheckState=CheckState.Indeterminate;
+            } finally {
+                m_setgeom=wasSetting;
             }
         }
     }

@@ -214,8 +214,9 @@ namespace _3dedit
             // Initialize button position on form load
             UpdateResponsiveLayout();
 
-            // Rebuild orbit chips after form is fully initialized (fixes AutoSize layout on first load)
-            if(m_orbChipMap != null && m_orbChipMap.Count > 0) RebuildOrbitChips();
+            // Create the chips once, after the form has applied its initial scaling.
+            m_orbChipMap=new Dictionary<int,CheckBox>();
+            UpdateOrbitChips();
         }
 
         private void Form1_Resize(object sender, EventArgs e) {

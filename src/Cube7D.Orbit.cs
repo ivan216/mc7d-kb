@@ -4,55 +4,58 @@ using System.Collections.Generic;
 namespace _3dedit {
 
     public partial class Cube7D {
-        private byte BuildOrbitKind(int cellIndex,int nst) {
-            int orbitKind;
-            if(nst == 1 && TryGetChiralOrbitKind(cellIndex, out orbitKind))
-                return (byte)orbitKind;
-            return OrbitKindNormal;
+        // A repeated absolute coordinate or a zero allows either parity. There
+        // are only N/2 distinct nonzero magnitudes, including the outer layer.
+        bool IsChiralOrbit(int sig) {
+            if(D>N/2 || (sig&7)!=1) return false;
+            for(int tier=1;tier<N/2;tier++)
+                if(((sig>>(3*tier))&7)>1) return false;
+            // On odd cubes the deepest tier is the center (coordinate zero).
+            return N%2==0 || (sig>>(3*(N/2)))==0;
         }
 
-        private bool TryGetChiralOrbitKind(int cellIndex, out int orbitKind) {
-            orbitKind = OrbitKindNormal;
-
-            int[] coords = new int[D];
-            int negCount = 0;
-            int inversionCount = 0;
-            int t = cellIndex;
-            for(int axis = 0; axis < D; axis++) {
-                int p = t % N2;
-                t /= N2;
-
-                // Centered lattice coordinate for the cubie position on this axis.
-                int coord = 2 * p - (N + 1);
-                if(coord == 0) return false;
-
-                int absCoord = Math.Abs(coord);
-                for(int prev = 0; prev < axis; prev++) {
-                    int prevAbs = Math.Abs(coords[prev]);
-                    if(prevAbs == absCoord) return false;
-                    if(prevAbs > absCoord) inversionCount++;
+        void InitOrbitKinds() {
+            int[] magnitudes=new int[D];
+            for(int i=0;i<NC;i++) {
+                if(!IsChiralOrbit(OrbitSig[i])) continue;
+                // The sign of the signed permutation is invariant under twists.
+                int parity=0, index=i;
+                for(int axis=0;axis<D;axis++) {
+                    int coord=2*(index%N2)-(N+1);
+                    index/=N2;
+                    if(coord<0) parity^=1;
+                    int abs=Math.Abs(coord);
+                    for(int prev=0;prev<axis;prev++)
+                        if(magnitudes[prev]>abs) parity^=1;
+                    magnitudes[axis]=abs;
                 }
-
-                if(coord < 0) negCount++;
-                coords[axis] = coord;
+                OrbitKind[i]=(byte)(parity==0 ? OrbitKindPositive : OrbitKindNegative);
             }
-
-            orbitKind = ((negCount + inversionCount) & 1) == 0 ? OrbitKindPositive : OrbitKindNegative;
-            return true;
         }
 
-        // Return all unique orbit keys present in the current puzzle (for UI and filters)
+        // Distribute the D axes between sticker and inner tiers. Ascending counts
+        // give the sidebar order directly: C1..CD, then tier counts, then +/-.
         public int[] GetAllOrbitKeys() {
-            if(!_orbitKeysDirty && _cachedOrbitKeys != null)
-                return _cachedOrbitKeys;
-
-            HashSet<int> set=new HashSet<int>();
-            for(int i=0;i<NC;i++)
-                if(Cube[i]!=0) set.Add(GetOrbitKey(i));
-            _cachedOrbitKeys=new int[set.Count];
-            set.CopyTo(_cachedOrbitKeys);
-            _orbitKeysDirty=false;
+            if(_cachedOrbitKeys==null) {
+                var keys=new List<int>();
+                for(int count=1;count<=D;count++)
+                    AddOrbitKeys(keys,1,D-count,count);
+                _cachedOrbitKeys=keys.ToArray();
+            }
             return _cachedOrbitKeys;
+        }
+
+        void AddOrbitKeys(List<int> keys,int tier,int remaining,int sig) {
+            if(remaining==0) {
+                if(IsChiralOrbit(sig)) {
+                    keys.Add(BuildOrbitKey((ushort)sig,OrbitKindPositive));
+                    keys.Add(BuildOrbitKey((ushort)sig,OrbitKindNegative));
+                } else keys.Add(sig);
+                return;
+            }
+            if(tier>(N-1)/2) return;
+            for(int count=0;count<=remaining;count++)
+                AddOrbitKeys(keys,tier+1,remaining-count,sig+(count<<(3*tier)));
         }
 
         private int GetOrbitKey(int cellIndex) {

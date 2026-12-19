@@ -80,7 +80,6 @@ namespace _3dedit
         void NewScene(){ NewScene(true); }
 
         void NewScene(bool rebuildOrbitChips){
-            m_pendingOrbitChipStates.Clear();
             int n=GetSize(),d=GetDim();
             if(Cube!=null && (Cube.N!=n || Cube.D!=d)) {
                 ReleaseCubeView();
@@ -93,7 +92,7 @@ namespace _3dedit
             BindCube(Cube);
             qSolved=true;
 
-            if(rebuildOrbitChips) RebuildOrbitChips(false);
+            if(rebuildOrbitChips) UpdateOrbitChips();
 
             if(Macros==null || !Macros.CheckSize(GetDim(),GetSize())) {
                 Macros=new CMacroFile(GetDim(),GetSize());
