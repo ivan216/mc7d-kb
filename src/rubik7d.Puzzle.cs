@@ -110,7 +110,7 @@ namespace _3dedit
             dxControl2.ParkCamera(true);
         }
 
-        void ShowCube() {
+        void ShowCube(bool modelChanged=true) {
             if(CubeView==null) {
                 CubeView=new CubeObj();
                 dxControl2.AddMesh(CubeView);
@@ -121,7 +121,7 @@ namespace _3dedit
             int[] map;
             BitArray hmask;
 
-            bool reclaim=CubeView.UsesLargeBatches;
+            bool reclaim=modelChanged && CubeView.UsesLargeBatches;
             int nstk=Cube.GetStickers(out col,out map,out coord,out hmask);
             CubeView.SetCoords(col,map,coord,hmask,NColMask,nstk);
             // The old model is no longer referenced by the view. Reclaim it
@@ -255,14 +255,15 @@ namespace _3dedit
         }
 
         void Scramble(int N) {
-            if(Cube!=null) Cube.partialTwist3c.Reset();
             StructuredRecorder.Cancel();
             Cube.Scramble(N);
             NClicks=0; ClickQual=true;
+            LRevStack=0;
             RecordingMacroStatus=OldRecMacroStatus=REC_MACRO_NONE;
+            ClearPendingStructuredMacroState();
             qSolved=false;
             m_TRun=false;
-            ShowCube();
+            ShowCube(modelChanged:false);
         }
 
         private bool NeedsReplayHighlight() {

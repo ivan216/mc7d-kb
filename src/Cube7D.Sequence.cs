@@ -71,8 +71,7 @@ namespace _3dedit {
             if(nt<0) {
                 nt=2*D*(D-1)*N;
             }
-            Init(N,D,this);
-            LPtr=0;
+            ResetPuzzleState();
             uint seed=(uint)(DateTime.Now.Ticks/10000000);
             int cv=D*(D-1)*(D-2)*N;
             for(int i=0;i<nt;i++) {
@@ -86,10 +85,10 @@ namespace _3dedit {
                 f1=(f0+f1+1)%D;
                 f2=(f0+f2+1)%D;
                 Seq[LPtr++]=(((f0*D+f1)*D+f2)<<N)+m;
+                MakeTwist(f0,f1,f2,m);
             }
+            // Keep the scramble for logs and Recalculate, outside the undoable history.
             LShuffle=LSeq=LPtr;
-            NTwists=0;
-            Recalculate();
         }
 
         public void ApplySeqReverse(int from,int to) {

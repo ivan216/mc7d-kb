@@ -3,6 +3,8 @@
 // bin\x86\Release\TwistRegression.exe
 using System;
 using System.Collections;
+using System.Linq;
+using System.Reflection;
 using _3dedit;
 
 static class TwistRegression {
@@ -52,8 +54,53 @@ static class TwistRegression {
         return count;
     }
 
+    static void CheckScramble(int n,int dim) {
+        const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        var scramble=typeof(Cube7D).GetMethod("Scramble",flags);
+        var recalculate=typeof(Cube7D).GetMethod("Recalculate",flags);
+        var cube=new Cube7D();
+        cube.Init(n,dim);
+        var cells=Cells(cube);
+        var map=(int[])cube.StkMap.Clone();
+        var orient=(int[])cube.Orient.Clone();
+        int events=0;
+        cube.TwistExecuted+=delegate { events++; };
+
+        foreach(int turns in new int[]{-1,1,2,3,4,5}) {
+            if(turns!=1) cube.RotateCubeByFacet(-dim);
+            cube.Grip(2,1);
+            cube.partialTwist3c.step=2;
+            cube.CTime=12345;
+            events=0;
+            scramble.Invoke(cube,new object[]{turns});
+            int end=turns<0 ? 2*dim*(dim-1)*n : turns;
+            if(events!=0 || cube.NTwists!=0 || cube.LPtr!=end || cube.LSeq!=end ||
+               cube.LShuffle!=end || cube.Undo() || cube.Redo())
+                throw new Exception("Scramble recorded as player moves or left redo history");
+            if(cube.CTime!=0 || cube.Gripped[0]!=-1 || cube.partialTwist3c.step!=0 ||
+               !orient.SequenceEqual(cube.Orient) || !map.SequenceEqual(cube.StkMap) || cells!=Cells(cube))
+                throw new Exception("Scramble reset or renderer bindings");
+
+            var scrambled=(byte[])cells.Clone();
+            recalculate.Invoke(cube,null);
+            if(!scrambled.SequenceEqual(cells)) throw new Exception("Scramble differs from log replay");
+
+            cube.Twist(1,2,3,1);
+            cube.StartMacro();
+            cube.Twist(2,3,4,2);
+            cube.StopMacro();
+            if(events!=2 || !cube.Undo() || !cube.Undo() || cube.Undo() || cube.LPtr!=end ||
+               cube.NTwists!=0 || !scrambled.SequenceEqual(cells))
+                throw new Exception("Full undo did not stop at the scrambled position");
+        }
+    }
+
     static void Main() {
         int count=Check(9,4)+Check(4,5)+Check(3,6)+Check(2,7)+Check(3,7);
-        Console.WriteLine("Passed {0} twists",count);
+        CheckScramble(9,4);
+        CheckScramble(4,5);
+        CheckScramble(3,6);
+        CheckScramble(2,7);
+        Console.WriteLine("Passed {0} twists and 24 scrambles",count);
     }
 }

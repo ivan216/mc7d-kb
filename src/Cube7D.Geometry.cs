@@ -108,7 +108,7 @@ namespace _3dedit {
             int[] tierBits=new int[N+1];
             for(int p=1;p<=N;p++) tierBits[p]=1 << (3*Math.Min(p-1,N-p));
             FillCube(D,0,0,0,tierBits);
-            if(D<=N/2) InitOrbitKinds();
+            if(OrbitKind!=null) InitOrbitKinds();
             HighLighted.SetAll(true);
         }
 

@@ -191,11 +191,9 @@ namespace _3dedit {
         // Highlight all stickers belonging to pieces in the same orbit as the clicked sticker
         internal void FindStickersByOrbit(int stk) {
             HighLighted.SetAll(false);
-            int target=StkMap[stk];
-            ushort targetSig=OrbitSig[target];
-            byte targetKind=OrbitKind[target];
+            int targetKey=GetOrbitKey(StkMap[stk]);
             for(int i=0;i<NC;i++)
-                if(Cube[i]!=0 && OrbitSig[i]==targetSig && OrbitKind[i]==targetKind)
+                if(Cube[i]!=0 && GetOrbitKey(i)==targetKey)
                     HighLighted[i]=true;
         }
 

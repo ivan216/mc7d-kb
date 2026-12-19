@@ -52,6 +52,8 @@ static class PersistenceRegression {
         loaded.Save(copy);
         Check(File.ReadAllText(copy)==original,"Full log round trip");
         Check(loaded.Redo() && loaded.Undo() && loaded.LPtr==cube.LPtr,"Macro redo/undo");
+        Check(loaded.Undo() && !loaded.Undo() && loaded.LPtr==loaded.LShuffle &&
+            loaded.NTwists==0,"Undo crossed the saved scramble boundary");
 
         cube.SaveStripMarkers(copy);
         Cube7D flat=Load(copy);

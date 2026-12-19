@@ -16,7 +16,7 @@ namespace _3dedit {
         public BitArray HighLighted;
         BitArray _stickerMask; // Occupied positions stay fixed across twists.
         public ushort[] OrbitSig;
-        public byte[] OrbitKind;
+        public byte[] OrbitKind; // Null when all orbits are non-chiral.
         int[] _cachedOrbitKeys;
 
         const int OrbitSigMask = 0x7FFF;
@@ -81,13 +81,23 @@ namespace _3dedit {
             _stickerMask=null;
             _filteredMask=null;
             OrbitSig=new ushort[NC];
-            OrbitKind=new byte[NC];
+            OrbitKind=D<=N/2 ? new byte[NC] : null;
             _cachedOrbitKeys=null;
 
             Orient=new int[7];
-            for(int i=0;i<D;i++) Orient[i]=i+1;
             DimStat=new int[7];
-            for(int i=1;i<D;i++) DimStat[i]=i<4 ? 1 : 2;
+            ResetPuzzleState();
+        }
+
+        // Scramble keeps the same lattice, geometry and position-based masks.
+        void ResetPuzzleState() {
+            // A new model starts with zero axes; a recentered one needs its map restored.
+            bool rebuildMap=false;
+            for(int i=0;i<D;i++) {
+                if(Orient[i]!=i+1) rebuildMap=true;
+                Orient[i]=i+1;
+            }
+            if(rebuildMap) InitStkMap();
 
             Gripped = new int[2] { -1, 1 };
             partialTwist = new Keybindings.Twist();
@@ -97,8 +107,7 @@ namespace _3dedit {
             LayerOverrides = new HashSet<Keybindings.Layer>();
 
             InitCube();
-            InitStkMap();
-            LSeq=LPtr=LShuffle=0;
+            LSeq=LPtr=LShuffle=NTwists=0;
             Seq=new int[10000];
             CTime=0;
         }

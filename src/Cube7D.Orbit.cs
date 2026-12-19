@@ -7,7 +7,7 @@ namespace _3dedit {
         // A repeated absolute coordinate or a zero allows either parity. There
         // are only N/2 distinct nonzero magnitudes, including the outer layer.
         bool IsChiralOrbit(int sig) {
-            if(D>N/2 || (sig&7)!=1) return false;
+            if(OrbitKind==null || (sig&7)!=1) return false;
             for(int tier=1;tier<N/2;tier++)
                 if(((sig>>(3*tier))&7)>1) return false;
             // On odd cubes the deepest tier is the center (coordinate zero).
@@ -59,6 +59,7 @@ namespace _3dedit {
         }
 
         private int GetOrbitKey(int cellIndex) {
+            if(OrbitKind==null) return OrbitSig[cellIndex];
             return BuildOrbitKey(OrbitSig[cellIndex], OrbitKind[cellIndex]);
         }
 

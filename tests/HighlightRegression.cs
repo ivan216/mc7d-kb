@@ -4,6 +4,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using _3dedit;
 
 class HighlightRegression {
@@ -35,8 +36,12 @@ class HighlightRegression {
         return true;
     }
 
+    int Kind(int i) {
+        return cube.OrbitKind == null ? 0 : cube.OrbitKind[i];
+    }
+
     bool MatchesOrbit(int i) {
-        int key = Cube7D.BuildOrbitKey(cube.OrbitSig[i], cube.OrbitKind[i]);
+        int key = Cube7D.BuildOrbitKey(cube.OrbitSig[i], Kind(i));
         int count = key & 7;
         if (cubies[count] < 0) return false;
         bool limited = Array.IndexOf(cubies, 1) >= 0;
@@ -110,7 +115,7 @@ class HighlightRegression {
                 throw new Exception("Initial color/signature at " + i);
             if (faces != 1) continue;
             int kind = sign == 0 ? 0 : sign > 0 ? 1 : 2;
-            if (cube.OrbitKind[i] != kind) throw new Exception("Chirality at " + i);
+            if (Kind(i) != kind) throw new Exception("Chirality at " + i);
             keys.Add(Cube7D.BuildOrbitKey((ushort)sig, kind));
         }
         int[] actual = cube.GetAllOrbitKeys();
@@ -118,14 +123,30 @@ class HighlightRegression {
             throw new Exception("Missing, duplicate or unexpected orbit");
     }
 
+    void CheckClickedOrbit(int[] map) {
+        int sticker = cube.OrbitKind == null ? 0 : Array.FindIndex(map, i => Kind(i) != 0);
+        if (sticker < 0) throw new Exception("No visible chiral sticker");
+        int target = map[sticker];
+        typeof(Cube7D).GetMethod("FindStickersByOrbit", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(cube, new object[] { sticker });
+        for (int i = 0; i < cells.Length; i++) {
+            bool expected = cells[i] != 0 && cube.OrbitSig[i] == cube.OrbitSig[target] && Kind(i) == Kind(target);
+            if (rendered[i] != expected) throw new Exception("Clicked orbit at " + i);
+        }
+        checks++;
+    }
+
     void Run(int n, int d) {
         cube.Init(n, d);
+        if ((cube.OrbitKind != null) != (d == 4 && (n == 8 || n == 9)))
+            throw new Exception("Unexpected OrbitKind allocation for " + n + "^" + d);
         int[] map;
         float[][] coords;
         cube.GetStickers(out cells, out map, out coords, out rendered);
         stride[0] = 1;
         for (int a = 1; a < d; a++) stride[a] = stride[a - 1] * (n + 2);
         CheckInitialOrbits();
+        CheckClickedOrbit(map);
         // The previous puzzle ended with the same filter. Init must drop its mask.
         cubies[2] = 1;
         Check();
