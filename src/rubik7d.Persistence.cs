@@ -23,6 +23,7 @@ namespace _3dedit
                 m_pendingOrbitChipStates.Clear();
                 m_FileName=sf.FileName;
                 Text=m_FileName+" - MC7D";
+                ReleaseCubeView();
                 Cube.Load(m_FileName);
                 RebuildOrbitChips(false);
                 ShowCube();

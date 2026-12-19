@@ -85,10 +85,7 @@ namespace _3dedit
         private void cb_MaskStickers_CheckedChanged(object sender, EventArgs e) {
             if (!m_setgeom) {
                 MaskStickers = cb_MaskStickers.Checked;
-                if (CubeView != null) {
-                    CubeView.MaskStickers = MaskStickers;
-                    CubeView.Dispose();
-                }
+                if (CubeView != null) CubeView.MaskStickers = MaskStickers;
                 Redraw();
             }
         }

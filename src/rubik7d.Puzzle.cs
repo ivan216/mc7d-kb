@@ -51,7 +51,7 @@ namespace _3dedit
 
         void Redraw() {
             ShowRevStack();
-            CubeView.Dispose();  // colors changed
+            CubeView.InvalidateMesh();
             dxControl2.SetSceneChanged();
         }
 
@@ -71,14 +71,19 @@ namespace _3dedit
             }
         }
 
+        void ReleaseCubeView() {
+            dxControl2.ClearMeshes();
+            if(CubeView!=null) CubeView.Dispose();
+            CubeView=null;
+        }
+
         void NewScene(){ NewScene(true); }
 
         void NewScene(bool rebuildOrbitChips){
-			dxControl2.ClearMeshes();
-            CubeView=null;
-            GC.Collect();
+            ReleaseCubeView();
             m_pendingOrbitChipStates.Clear();
             Cube=new Cube7D();
+            GC.Collect();
             Cube.Init(GetSize(),GetDim());
             BindCube(Cube);
             qSolved=true;
@@ -244,8 +249,7 @@ namespace _3dedit
         void Scramble(int N) {
             if(Cube!=null) Cube.partialTwist3c.Reset();
             StructuredRecorder.Cancel();
-            dxControl2.ClearMeshes();
-            CubeView=null;
+            ReleaseCubeView();
             GC.Collect();
             Cube.Scramble(N);
             NClicks=0; ClickQual=true;
