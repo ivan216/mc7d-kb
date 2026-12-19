@@ -558,6 +558,10 @@ namespace _3dedit {
 			return S_OK;
 		}
 		public override int InvalidateDeviceObjects(){
+			// Release default-pool resources before Reset, including window resizes.
+			IDXControl control = m_hWnd as IDXControl;
+			if(control != null)
+				foreach(IDXObject obj in control.DXObjects) obj.CleanUp();
 			return DxBase.S_OK;
 		}
 	}

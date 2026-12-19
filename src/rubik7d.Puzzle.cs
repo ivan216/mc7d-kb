@@ -80,11 +80,16 @@ namespace _3dedit
         void NewScene(){ NewScene(true); }
 
         void NewScene(bool rebuildOrbitChips){
-            ReleaseCubeView();
             m_pendingOrbitChipStates.Clear();
-            Cube=new Cube7D();
-            GC.Collect();
-            Cube.Init(GetSize(),GetDim());
+            int n=GetSize(),d=GetDim();
+            if(Cube!=null && (Cube.N!=n || Cube.D!=d)) {
+                ReleaseCubeView();
+                Cube=null;
+                GC.Collect();
+            }
+            Cube7D next=new Cube7D();
+            next.Init(n,d,Cube);
+            Cube=next;
             BindCube(Cube);
             qSolved=true;
 
@@ -117,8 +122,12 @@ namespace _3dedit
             int[] map;
             BitArray hmask;
 
+            bool reclaim=CubeView.UsesLargeBatches;
             int nstk=Cube.GetStickers(out col,out map,out coord,out hmask);
             CubeView.SetCoords(col,map,coord,hmask,NColMask,nstk);
+            // The old model is no longer referenced by the view. Reclaim it
+            // before building any new DirectX resources on this x86 process.
+            if(reclaim) GC.Collect();
             CubeView.MaskStickers = MaskStickers;
             UpdateGripAxisNUDs();
             ProcessHighLights();
@@ -249,8 +258,6 @@ namespace _3dedit
         void Scramble(int N) {
             if(Cube!=null) Cube.partialTwist3c.Reset();
             StructuredRecorder.Cancel();
-            ReleaseCubeView();
-            GC.Collect();
             Cube.Scramble(N);
             NClicks=0; ClickQual=true;
             RecordingMacroStatus=OldRecMacroStatus=REC_MACRO_NONE;

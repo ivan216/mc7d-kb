@@ -160,6 +160,7 @@ namespace _3dedit
                 Cube7D.SSize=(double)trk_StickerSize.Value/trk_StickerSize.Maximum;
                 if(Cube!=null) {
                     Cube.SetCoords();
+                    CubeView.InvalidateGeometry();
                     Redraw();
                 }
             }

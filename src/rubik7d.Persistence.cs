@@ -18,16 +18,21 @@ namespace _3dedit
             }
         }
 
+        void BeforePuzzleResize() {
+            // Only discard rebuildable data: a bad log must leave the old puzzle playable.
+            if(CubeView!=null) CubeView.CleanUp();
+        }
+
         bool OpenPuzzle(string path) {
             Cube7D loaded;
             string error;
-            if(!Cube7D.TryLoad(path,out loaded,out error)) {
+            if(!Cube7D.TryLoad(path,Cube,BeforePuzzleResize,out loaded,out error)) {
                 MessageBox.Show("Cannot open file "+path+"\r\n\r\n"+error,"MC7D",
                     MessageBoxButtons.OK,MessageBoxIcon.Error);
                 return false;
             }
 
-            ReleaseCubeView();
+            // ShowCube rebinds the new state and keeps buffers for identical coordinates.
             Cube=loaded;
             BindCube(Cube);
             m_FileName=path;

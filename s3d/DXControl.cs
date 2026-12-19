@@ -54,6 +54,8 @@ namespace _3dedit
 		{
 			if( disposing )
 			{
+				foreach(IDXObject obj in DXObjects) obj.CleanUp();
+				DXObjects.Clear();
 				if (m_KeyBoardThread != null) {
 					m_KeyBoardThreadStop.Set();
 					m_KeyBoardThread.Join(1000);

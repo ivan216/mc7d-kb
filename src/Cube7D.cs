@@ -55,6 +55,14 @@ namespace _3dedit {
         }
 
         public void Init(int n,int d) {
+            Init(n,d,null);
+        }
+
+        internal void Init(int n,int d,Cube7D previous) {
+            // Only the active UI hands off its geometry. A normal public Init
+            // always creates an independent set of coordinates.
+            bool reuse=previous!=null && previous.N==n && previous.D==d;
+            Coord=reuse ? previous.Coord : null;
             D=d; N=n; N2=N+2;
             NC=Pow(N2,d);
             Cube=new byte[NC];
@@ -64,8 +72,11 @@ namespace _3dedit {
             NStk1=NStk0*N*N*N;
             NStk=NStk1*7;
 
-            Coord=new float[NStk][];
-            for(int _i=0;_i<NStk;_i++) Coord[_i]=new float[28];
+            if(Coord==null) {
+                Coord=new float[NStk][];
+                for(int i=0;i<NStk;i++) Coord[i]=new float[28];
+                SetCoords();
+            }
             StkMap=new int[NStk];
             HighLighted=new BitArray(NC);
             _stickerMask=null;
@@ -85,7 +96,6 @@ namespace _3dedit {
             partialTwist3c = new PartialTwist3c();
             LayerOverrides = new HashSet<Keybindings.Layer>();
 
-            SetCoords();
             InitCube();
             InitStkMap();
             LSeq=LPtr=LShuffle=0;

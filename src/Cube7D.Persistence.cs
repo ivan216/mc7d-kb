@@ -113,9 +113,13 @@ namespace _3dedit {
 
         // Keep the active puzzle intact until the entire file has been validated.
         public static bool TryLoad(string fn,out Cube7D loaded,out string error) {
+            return TryLoad(fn,null,null,out loaded,out error);
+        }
+
+        internal static bool TryLoad(string fn,Cube7D current,Action beforeResize,out Cube7D loaded,out string error) {
             try {
                 loaded=new Cube7D();
-                loaded.Load(fn);
+                loaded.Load(fn,current,beforeResize);
                 error=null;
                 return true;
             } catch(Exception ex) {
@@ -126,11 +130,16 @@ namespace _3dedit {
         }
 
         public void Load(string fn) {
+            Load(fn,null,null);
+        }
+
+        void Load(string fn,Cube7D current,Action beforeResize) {
             using(StreamReader reader=new StreamReader(fn)) {
                 string line=reader.ReadLine();
                 if(line==null) throw new InvalidDataException("The log is empty.");
                 string[] s=line.Split(' ');
                 if(s[0]=="MagicCube4D") {
+                    if(beforeResize!=null) beforeResize();
                     ImportLogMC4D(reader,line);
                     return;
                 }
@@ -145,7 +154,9 @@ namespace _3dedit {
                     throw new InvalidDataException("Unsupported puzzle size or dimension.");
                 if(shuffle<0 || ptr<shuffle || length<ptr || length>reader.BaseStream.Length)
                     throw new InvalidDataException("Invalid history length or position.");
-                Init(n,d);
+                if(current!=null && (current.N!=n || current.D!=d) && beforeResize!=null)
+                    beforeResize();
+                Init(n,d,current);
 
                 // Older logs can contain zero padding between stickers.
                 int p=0;

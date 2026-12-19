@@ -71,7 +71,7 @@ namespace _3dedit {
             if(nt<0) {
                 nt=2*D*(D-1)*N;
             }
-            Init(N,D);
+            Init(N,D,this);
             LPtr=0;
             uint seed=(uint)(DateTime.Now.Ticks/10000000);
             int cv=D*(D-1)*(D-2)*N;
