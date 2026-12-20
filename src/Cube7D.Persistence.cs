@@ -206,7 +206,7 @@ namespace _3dedit {
                 LSeq=length;
                 LShuffle=shuffle;
                 LPtr=ptr;
-                NTwists=GetNTwists(shuffle,ptr);
+                NTwists=ScanTwists(shuffle,ptr);
                 if(hasTime && crc!=RevBit(1234567890123456789L)
                     && crc!=LogChecksum(length,shuffle,ptr,false))
                     throw new InvalidDataException("MC7D log checksum mismatch.");
@@ -221,7 +221,6 @@ namespace _3dedit {
             Seq=imp.Seq;
             LSeq=LPtr=imp.LSeq;
             LShuffle=imp.LShuffle;
-            NTwists=GetNTwists(LShuffle,LPtr);
             Recalculate();
         }
     }

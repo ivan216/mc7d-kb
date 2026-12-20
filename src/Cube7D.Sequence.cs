@@ -62,8 +62,22 @@ namespace _3dedit {
         }
 
         public int GetNTwists(int from,int to) {
+            to=Math.Min(to,LPtr);
+            if(to<=from) return 0;
+            if(from==LShuffle && to==LPtr) return NTwists;
+            if(from>=LShuffle) {
+                if(NTwists==LPtr-LShuffle) return to-from; // No macro markers.
+                // For a long prefix before F1, count the shorter tail instead.
+                if(from==LShuffle && LPtr-to<to-from)
+                    return NTwists-ScanTwists(to,LPtr);
+            }
+            return ScanTwists(from,to);
+        }
+
+        // Loading and recalculation must count independently of NTwists.
+        int ScanTwists(int from,int to) {
             int res=0;
-            for(int i=from;i<to && i<LPtr;i++) if(Seq[i]>=0) res++;
+            for(int i=from;i<to;i++) if(Seq[i]>=0) res++;
             return res;
         }
 
@@ -133,7 +147,7 @@ namespace _3dedit {
                 Cube2[v]=Cube[i];
             }
             for(int i=0;i<NC;i++) Cube[i]=Cube2[i];
-            NTwists=GetNTwists(LShuffle,LPtr);
+            NTwists=ScanTwists(LShuffle,LPtr);
         }
     }
 }

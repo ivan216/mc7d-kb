@@ -25,6 +25,16 @@ static class PersistenceRegression {
             "Invalid log accepted or missing error");
     }
 
+    // Include the scramble, reversed ranges and markers beyond the undo cursor.
+    static void CheckCounts(Cube7D cube) {
+        for(int from=0;from<=cube.LSeq+1;from++)
+        for(int to=0;to<=cube.LSeq+1;to++) {
+            int expected=0;
+            for(int i=from;i<to && i<cube.LPtr;i++) if(cube.Seq[i]>=0) expected++;
+            Check(cube.GetNTwists(from,to)==expected,"Twist count for ["+from+","+to+")");
+        }
+    }
+
     static void Run(string dir) {
         string path=Path.Combine(dir,"progress.log");
         string copy=Path.Combine(dir,"copy.log");
@@ -38,6 +48,7 @@ static class PersistenceRegression {
         cube.Twist(1,2,3,1);
         cube.StopMacro();
         cube.LShuffle=cube.LPtr;
+        cube.NTwists=0;
         cube.Twist(2,3,4,2);
         cube.StartMacro();
         cube.Twist(3,4,5,4);
@@ -51,9 +62,20 @@ static class PersistenceRegression {
         Cube7D loaded=Load(path);
         loaded.Save(copy);
         Check(File.ReadAllText(copy)==original,"Full log round trip");
-        Check(loaded.Redo() && loaded.Undo() && loaded.LPtr==cube.LPtr,"Macro redo/undo");
+        CheckCounts(loaded);
+        Check(loaded.Redo(),"Macro redo");
+        CheckCounts(loaded);
+        Check(loaded.Undo() && loaded.LPtr==cube.LPtr,"Macro undo");
         Check(loaded.Undo() && !loaded.Undo() && loaded.LPtr==loaded.LShuffle &&
             loaded.NTwists==0,"Undo crossed the saved scramble boundary");
+        CheckCounts(loaded);
+        loaded.StartMacro();
+        loaded.StartMacro();
+        loaded.Twist(1,2,3,1);
+        loaded.StopMacro();
+        loaded.StopMacro();
+        loaded.Twist(2,3,4,2);
+        CheckCounts(loaded);
 
         cube.SaveStripMarkers(copy);
         Cube7D flat=Load(copy);
@@ -87,7 +109,8 @@ static class PersistenceRegression {
         File.WriteAllText(copy,original.Replace("m[ ","bad "));
         Reject(copy);
         File.WriteAllText(copy,"MagicCube4D 1 0 1 {4,3,3} 3\r\n*\r\n0,1,1.\r\n");
-        Check(Load(copy).D==4,"MC4D import");
+        Cube7D imported=Load(copy);
+        Check(imported.D==4 && imported.NTwists==imported.LPtr,"MC4D import");
         File.WriteAllText(copy,"MagicCube4D invalid\r\n");
         Reject(copy);
         File.Delete(copy);
