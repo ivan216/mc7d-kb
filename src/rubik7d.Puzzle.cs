@@ -51,7 +51,6 @@ namespace _3dedit
 
         void Redraw() {
             ShowRevStack();
-            CubeView.InvalidateMesh();
             dxControl2.SetSceneChanged();
         }
 
@@ -77,14 +76,20 @@ namespace _3dedit
             CubeView=null;
         }
 
+        // Only the largest models need an explicit collection for x86 address space.
+        static bool IsLargePuzzle(int n,int d) { return d==7 && n>=7; }
+        bool HasLargePuzzle { get { return Cube!=null && IsLargePuzzle(Cube.N,Cube.D); } }
+
         void NewScene(){ NewScene(true); }
 
         void NewScene(bool rebuildOrbitChips){
             int n=GetSize(),d=GetDim();
+            bool reclaim=HasLargePuzzle;
             if(Cube!=null && (Cube.N!=n || Cube.D!=d)) {
                 ReleaseCubeView();
                 Cube=null;
-                GC.Collect();
+                if(reclaim || IsLargePuzzle(n,d)) GC.Collect();
+                reclaim=false;
             }
             Cube7D next=new Cube7D();
             next.Init(n,d,Cube);
@@ -106,11 +111,11 @@ namespace _3dedit
             StructuredRecorder.Cancel();
 
             m_TRun=false;
-            ShowCube();
+            ShowCube(reclaim);
             dxControl2.ParkCamera(true);
         }
 
-        void ShowCube(bool modelChanged=true) {
+        void ShowCube(bool reclaim=false) {
             if(CubeView==null) {
                 CubeView=new CubeObj();
                 dxControl2.AddMesh(CubeView);
@@ -121,9 +126,8 @@ namespace _3dedit
             int[] map;
             BitArray hmask;
 
-            bool reclaim=modelChanged && CubeView.UsesLargeBatches;
             int nstk=Cube.GetStickers(out col,out map,out coord,out hmask);
-            CubeView.SetCoords(col,map,coord,hmask,NColMask,nstk);
+            CubeView.SetCoords(col,map,coord,hmask,nstk);
             // The old model is no longer referenced by the view. Reclaim it
             // before building any new DirectX resources on this x86 process.
             if(reclaim) GC.Collect();
@@ -263,7 +267,7 @@ namespace _3dedit
             ClearPendingStructuredMacroState();
             qSolved=false;
             m_TRun=false;
-            ShowCube(modelChanged:false);
+            ShowCube();
         }
 
         private bool NeedsReplayHighlight() {

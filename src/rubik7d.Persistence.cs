@@ -33,6 +33,7 @@ namespace _3dedit
             }
 
             // ShowCube rebinds the new state and keeps buffers for identical coordinates.
+            bool reclaim=HasLargePuzzle;
             Cube=loaded;
             BindCube(Cube);
             m_FileName=path;
@@ -47,7 +48,7 @@ namespace _3dedit
             SetDim(Cube.D);
             SetSize(Cube.N);
             UpdateOrbitChips();
-            ShowCube();
+            ShowCube(reclaim);
             dxControl2.ParkCamera(true);
 
             // On startup the constructor initializes Macros after loading settings.

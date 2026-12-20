@@ -8,14 +8,11 @@ using Microsoft.DirectX.Direct3D;
 namespace _3dedit {
     public class CubeObj:IDXObject {
         const int BatchSize=5000; // 8 vertices per sticker, with 16-bit indices
-        // Use split geometry/color streams instead of Mesh above 256 MiB (7^7 and up).
-        const int MaxMeshStickers=(256*1024*1024)/(8*28+36*2);
         GeometryCache cache;
         bool cacheDisabled;
-        internal bool UsesLargeBatches { get { return nstk>MaxMeshStickers; } }
+        int batchCapacity;
         MYVERTEX[] vertices;
         ushort[] indices;
-        ArrayList Meshes;
         public static uint[] Colors=new uint[]{0xffffffff,
             0xff804000,0xff800040,0xff400080,0xff004080,0xff00C040,0xff408000,0xff404040,
             0xff8080ff,0xff00ffff,0xff80ff80,0xffffff00,0xffff8080,0xffff00ff,0xffc0c0c0};
@@ -27,23 +24,14 @@ namespace _3dedit {
         int[] map;
         int nstk;
         BitArray hmask;
-        int[] ncolMask;
         bool maskStickers;
         public bool MaskStickers { get { return maskStickers; } set { maskStickers = value; } }
 
-        public CubeObj() { }
-
-        public void InvalidateMesh() {
-            if(Meshes!=null) foreach(Mesh m in Meshes) m.Dispose();
-            Meshes=null;
-        }
-
         public void InvalidateGeometry() {
-            InvalidateMesh();
             if(cache!=null) cache.Dirty=true;
         }
 
-        void ReleaseCache() {
+        public void CleanUp() {
             if(cache!=null) cache.Dispose();
             cache=null;
         }
@@ -56,29 +44,25 @@ namespace _3dedit {
             map=null;
             coord=null;
             hmask=null;
-            ncolMask=null;
         }
 
-        public void SetCoords(byte[] _col,int[] _map,float[][] _coord,BitArray _hmask,int []_ncmask,int _nstk) {
-            InvalidateMesh();
+        public void SetCoords(byte[] _col,int[] _map,float[][] _coord,BitArray _hmask,int _nstk) {
             if(coord!=_coord || nstk!=_nstk) {
-                ReleaseCache();
+                CleanUp();
                 cacheDisabled=false;
+                batchCapacity=Math.Min(_nstk,BatchSize);
+                indices=null;
+                vertices=null;
             }
             col=_col;
             map=_map;
             coord=_coord;
             nstk=_nstk;
             hmask=_hmask;
-            ncolMask=_ncmask;
         }
 
         void SubmitBatch(Device dev,int count) {
-            if(Meshes==null) {
-                dev.DrawIndexedUserPrimitives(PrimitiveType.TriangleList,0,count*8,count*12,indices,true,vertices);
-            } else {
-                Meshes.Add(S3DirectX.Create3DMesh(dev,count*8,vertices,count*36,indices));
-            }
+            dev.DrawIndexedUserPrimitives(PrimitiveType.TriangleList,0,count*8,count*12,indices,true,vertices);
         }
 
         // Stream 0 is fixed until the appearance sliders change. Stream 1 is
@@ -94,9 +78,14 @@ namespace _3dedit {
             VertexBuffer[] batches;
             VertexBuffer colors;
             IndexBuffer allIndices,visibleIndices;
-            readonly int[] colorData=new int[BatchSize*8];
-            readonly ushort[] visible=new ushort[BatchSize*36];
+            readonly int[] colorData;
+            readonly ushort[] visible;
             public bool Dirty=true;
+
+            public GeometryCache(int capacity) {
+                colorData=new int[capacity*8];
+                visible=new ushort[capacity*36];
+            }
 
             public void Dispose() {
                 if(batches!=null)
@@ -133,7 +122,7 @@ namespace _3dedit {
                     allIndices.SetData(cube.indices,0,LockFlags.None);
                     visibleIndices=new IndexBuffer(typeof(short),visible.Length,dev,Usage.Dynamic|Usage.WriteOnly,Pool.Default);
                 }
-                GeometryVertex[] data=new GeometryVertex[BatchSize*8];
+                GeometryVertex[] data=new GeometryVertex[cube.batchCapacity*8];
                 for(int b=0;b<batches.Length;b++) {
                     if(create) {
                         if(b%32==0 && (!GlobalMemoryStatusEx(ref status) || status.AvailableVirtual<AddressReserve))
@@ -220,11 +209,17 @@ namespace _3dedit {
             normal.Z=(float)(dz/dd);
         }
 
-        void RenderLarge(Device dev) {
+        public void Render(S3DirectX d3dDevice) {
+            if(col==null || nstk==0) return;
+            d3dDevice.SetupObjectMaterial(Color.FromArgb(unchecked((int)0x10404040)));
+            d3dDevice.Renderer.SetTransform(TransformType.World,Matrix.Identity);
+            Device dev=d3dDevice.DxDevice;
+            EnsureIndices();
+
             int start=0;
             if(!cacheDisabled) {
                 try {
-                    if(cache==null) cache=new GeometryCache();
+                    if(cache==null) cache=new GeometryCache(batchCapacity);
                     if(cache.Dirty) cache.Upload(dev,this);
                     cache.Draw(dev,this,ref start);
                     return;
@@ -237,25 +232,22 @@ namespace _3dedit {
                 }
                 // Avoid retrying a failed allocation every frame. Continue at
                 // the first undrawn batch so translucent faces aren't blended twice.
-                ReleaseCache();
+                CleanUp();
                 cacheDisabled=true;
             }
             dev.VertexFormat=MYVERTEX.Format;
-            BuildBatches(dev,start);
+            DrawUncached(dev,start);
         }
 
         void EnsureIndices() {
-            int capacity=Math.Min(nstk,BatchSize);
-            if(indices==null || indices.Length<capacity*36) {
-                indices=new ushort[capacity*36];
-                for(int s=0;s<capacity;s++)
-                    for(int i=0;i<36;i++) indices[36*s+i]=(ushort)(8*s+cver[i]);
-            }
+            if(indices!=null) return;
+            indices=new ushort[batchCapacity*36];
+            for(int s=0;s<batchCapacity;s++)
+                for(int i=0;i<36;i++) indices[36*s+i]=(ushort)(8*s+cver[i]);
         }
 
-        void BuildBatches(Device dev,int start) {
-            int capacity=Math.Min(nstk,BatchSize);
-            if(vertices==null || vertices.Length<capacity*8) vertices=new MYVERTEX[capacity*8];
+        void DrawUncached(Device dev,int start) {
+            if(vertices==null) vertices=new MYVERTEX[batchCapacity*8];
             MYVERTEX[] vert=vertices;
             int smask=(Transparency<<24)|0xffffff;
 
@@ -274,7 +266,7 @@ namespace _3dedit {
                     SetVertex(pos,i,out vert[8*p+i].p,out vert[8*p+i].n);
                     vert[8*p+i].dc=c;
                 }
-                if(++p==capacity) {
+                if(++p==batchCapacity) {
                     SubmitBatch(dev,p);
                     p=0;
                 }
@@ -282,35 +274,10 @@ namespace _3dedit {
             if(p>0) SubmitBatch(dev,p);
         }
 
-        public void Render(S3DirectX d3dDevice) {
-            if(col==null || nstk==0) return;
-            d3dDevice.SetupObjectMaterial(Color.FromArgb(unchecked((int)0x10404040)));
-            d3dDevice.Renderer.SetTransform(TransformType.World,Matrix.Identity);
-
-            Device dev=d3dDevice.DxDevice;
-            EnsureIndices();
-            if(UsesLargeBatches) {
-                RenderLarge(dev);
-                return;
-            }
-            if(Meshes==null) {
-                Meshes=new ArrayList();
-                BuildBatches(dev,0);
-            }
-            foreach(Mesh bm in Meshes) {
-                bm.DrawSubset(0);
-            }
-        }
-
         public bool GetBounds(out RPoint min,out RPoint max) {
             min=new RPoint(-1.5,-1.5,-1.5);
             max=new RPoint(1.5,1.5,1.5);
             return true;
-        }
-
-        public void CleanUp() {
-            InvalidateMesh();
-            ReleaseCache();
         }
 
         public bool NeedLightning {

@@ -278,39 +278,6 @@ namespace _3dedit {
 			}
 		}
 
-		static public BaseMesh Create3DMesh(Device d3dDevice,int num_elems,MYVERTEX[] vertices,int num_index,ushort []indices){
-			Mesh pMesh = new Mesh(
-				num_index/3,	// number of faces
-				num_elems,		// number of vertices
-				MeshFlags.Managed|MeshFlags.SystemMemory,  //options
-				MYVERTEX.Format,
-				d3dDevice
-				);
-			// copy our vertices
-
-			MYVERTEX [] v = (MYVERTEX [])pMesh.LockVertexBuffer(typeof(MYVERTEX), LockFlags.NoSystemLock, num_elems);
-			if(v == null){
-				MessageBox.Show("Can't lock vertex buffer");
-				return null;
-			}
-			int i;
-			for(i=0; i<num_elems; i++) {
-				v[i] = vertices[i];
-			}
-			pMesh.UnlockVertexBuffer();
-			// Setup our index buffer
-			ushort [] pIndex =(ushort [])pMesh.LockIndexBuffer(typeof(ushort), LockFlags.NoSystemLock, num_index);
-			if(pIndex == null) {
-				MessageBox.Show("Can't lock index buffer");
-				return null;
-			}
-			for(i=0; i<num_index; i++) {
-				pIndex[i] = indices[i];
-			}
-			pMesh.UnlockIndexBuffer();
-			return (BaseMesh)pMesh;
-		}
-
 		public void RePaint(){
 			try {
 				m_pd3dDevice.Present();
