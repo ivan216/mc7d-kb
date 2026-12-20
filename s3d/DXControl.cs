@@ -8,7 +8,6 @@ using System.Data;
 using System.Windows.Forms;
 using System.Timers;
 using System.Reflection;
-using System.Threading;
 using System.Runtime.InteropServices;
 using Microsoft.DirectX;
 using Microsoft.DirectX.Direct3D;
@@ -24,8 +23,6 @@ namespace _3dedit
 		/// <summary> 
 		/// Required designer variable.
 		/// </summary>
-		private Thread	m_KeyBoardThread = null;
-		private ManualResetEvent	m_KeyBoardThreadStop = new ManualResetEvent(false);
 		private System.ComponentModel.Container components = null;
 
 		private EventHandler m_hidl;
@@ -56,10 +53,6 @@ namespace _3dedit
 			{
 				foreach(IDXObject obj in DXObjects) obj.CleanUp();
 				DXObjects.Clear();
-				if (m_KeyBoardThread != null) {
-					m_KeyBoardThreadStop.Set();
-					m_KeyBoardThread.Join(1000);
-				}
 				if(components != null)
 				{
 					components.Dispose();
@@ -177,22 +170,9 @@ namespace _3dedit
 				if( !m_DDeviceX.InitDirect3D( this))
 					return false;
 				m_DDeviceX.Resize3DEnvironment();		
-				ThreadStart	_proc = new ThreadStart(this.KeyProc);
-				m_KeyBoardThread = new Thread(_proc);
-				m_KeyBoardThread.Start();
-
 				m_DDeviceXInited = true;
 			}
 			return true;
-		}
-
-		public	const	int KeyboardRate = 250;
-		void KeyProc() {
-			while (true) {
-//				m_DDeviceX.ProcessKeyboardEvt();
-				if (m_KeyBoardThreadStop.WaitOne(1000/KeyboardRate, false))
-					break;
-			}
 		}
 
 		public virtual void SetSceneChanged() {

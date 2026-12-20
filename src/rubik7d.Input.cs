@@ -237,12 +237,11 @@ namespace _3dedit
             RedrawClickStatus();
 
             string active = Keybinds.activeKeybindsName;
-            activeKeybind.Text = $"Keybinds: {active}";
+            SetStatusText(activeKeybind,$"Keybinds: {active}");
             foreach (ToolStripMenuItem item in activeKeybind.DropDownItems)
             {
                 item.Checked = item.Name == active;
             }
-            RefreshStatusScrollHost();
             RefreshKeybindsReferenceDisplay();
         }
 

@@ -141,9 +141,8 @@ namespace _3dedit
             }
             if(p<q) l+=Cube.GetNTwists(p,q).ToString();
 
-            ms_RevStack.Text = "RevStack: " + l;
-            ms_Twists.Text="  Twists: "+Cube.NTwists;
-            RefreshStatusScrollHost();
+            SetStatusText(ms_RevStack,"RevStack: " + l);
+            SetStatusText(ms_Twists,"  Twists: "+Cube.NTwists);
         }
 
         private void recalculateToolStripMenuItem_Click(object sender,EventArgs e) {
@@ -217,7 +216,6 @@ namespace _3dedit
                 activeKeybind.DropDownItems.Add(menuItem);
             }
             this.CheckKeybindSet(sender, e);
-            RefreshStatusScrollHost();
         }
 
         void KeybindMenuItem_Click(object sender, EventArgs e)

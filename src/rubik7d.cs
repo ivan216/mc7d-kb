@@ -6,7 +6,6 @@ using System.Data;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.Threading;
 using System.Windows.Forms;
 using Microsoft.DirectX;
 using Microsoft.DirectX.Direct3D;
@@ -57,11 +56,11 @@ namespace _3dedit
 
             m_orbitMaskCache=new Dictionary<int,int>();
 
+            m_Timer=new System.Windows.Forms.Timer(components) { Interval=117 };
+            m_Timer.Tick+=delegate { UpdateTime(); };
             LoadSettings("MC7D_settings.txt");
             Macros=new CMacroFile(GetDim(),GetSize());
-            m_Timer=new System.Threading.Timer(this.UpdateTime,null,0,117);
 
-            // UpdateTime complains about access from another thread if we try this before creating m_timer???
             LoadKeybinds("MC7D_keybinds.txt");
             Keybinds.ActiveLayoutChanged += this.CheckKeybindSet;
             Keybinds.KeybindLayoutsChanged += this.UpdateKeybindMenu;

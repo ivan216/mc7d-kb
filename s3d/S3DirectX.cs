@@ -187,6 +187,7 @@ namespace _3dedit {
 		public Color BGColor{
 			get{ return this.m_bgColor; }
 			set {
+				if(m_bgColor.ToArgb() == value.ToArgb()) return;
 				this.m_bgColor = value;
 				this.SceneChanged = true;
 			}

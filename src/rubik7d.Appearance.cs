@@ -12,8 +12,7 @@ namespace _3dedit
         int SpecLight=100;
         bool m_setgeom=false;
         long m_TStart=0;
-        bool m_TRun=false;
-        System.Threading.Timer m_Timer;
+        readonly Timer m_Timer;
 
         void RefreshView(){
             dxControl2.ParkCamera(false);
@@ -23,60 +22,47 @@ namespace _3dedit
         void RedrawClickStatus() {
             int twist3cStep = Cube?.partialTwist3c?.step ?? 0;
 
-            if (twist3cStep > 0) {
-                pb_ClickStatus.ForeColor = Color.Blue;
-                pb_ClickStatus.Value = twist3cStep == 1 ? 55 : 95;
-            } else {
-                pb_ClickStatus.ForeColor = ClickQual ? Color.Green : Color.Red;
-                if (!ClickQual) pb_ClickStatus.Value = 95;
-                else if (NClicks <= 0) pb_ClickStatus.Value = 12;
-                else if (NClicks == 1) pb_ClickStatus.Value = 55;
-                else pb_ClickStatus.Value = 95;
-            }
+            int step = twist3cStep > 0 ? twist3cStep : (ClickQual ? NClicks : 2);
+            int progress = step <= 0 ? 12 : (step == 1 ? 55 : 95);
+            Color color = twist3cStep > 0 ? Color.Blue : (ClickQual ? Color.Green : Color.Red);
+            if(pb_ClickStatus.ForeColor!=color) pb_ClickStatus.ForeColor=color;
+            if(pb_ClickStatus.Value!=progress) pb_ClickStatus.Value=progress;
 
             Color bg=Color.Black;
             if(RecordingMacroStatus==REC_MACRO_STICKERS || RecordingMacroStatus==REC_MACRO_APPLY) bg=Color.White;
             if(!ClickQual && twist3cStep == 0) bg=Color.DarkRed;
             dxControl2.Scene.BGColor=bg;
+            SetStatusText(ms_MacroStatus,GetMacroStatusText());
+        }
 
+        string GetMacroStatusText() {
+            if(StructuredRecorder.IsRecording && CurStructuredMacro == null) {
+                string expr = StructuredRecorder.CurrentExpression();
+                return "  Structured rec: " + (expr.Length == 0 ? "0" : expr);
+            }
             switch(RecordingMacroStatus) {
-                case REC_MACRO_NONE:
-                    ms_MacroStatus.Text="  Ready"; break;
                 case REC_MACRO_STICKERS:
                 case REC_MACRO_APPLY:
                     if(StructuredRecordCandidate != null)
-                        ms_MacroStatus.Text="  Select structured rec stickers: "+LMacroStickers;
-                    else if(CurStructuredMacro != null)
-                        ms_MacroStatus.Text="  Select structured macro stickers: "+LMacroStickers;
-                    else
-                        ms_MacroStatus.Text="  Select Stickers: "+LMacroStickers;
-                    break;
+                        return "  Select structured rec stickers: "+LMacroStickers;
+                    if(CurStructuredMacro != null)
+                        return "  Select structured macro stickers: "+LMacroStickers;
+                    return "  Select Stickers: "+LMacroStickers;
                 case REC_MACRO_CODE:
-                    ms_MacroStatus.Text="  Enter macro: "+Cube.GetNTwists(MacroStart,Cube.LPtr); break;
+                    return "  Enter macro: "+Cube.GetNTwists(MacroStart,Cube.LPtr);
+                default:
+                    return "  Ready";
             }
-            if(StructuredRecorder.IsRecording && CurStructuredMacro == null) {
-                string expr = StructuredRecorder.CurrentExpression();
-                ms_MacroStatus.Text = "  Structured rec: " + (expr.Length == 0 ? "0" : expr);
-            }
-            UpdateTime(null);
         }
 
-        void UpdateTime(object xxx) {
-            if (InvokeRequired)
-            {
-                if (IsHandleCreated && !IsDisposed)
-                    BeginInvoke((MethodInvoker)(() => UpdateTime(xxx)));
-                return;
-            }
-            if(Cube==null) return;
-            long s=m_TRun ? (DateTime.Now.Ticks-m_TStart) : Cube.CTime;
+        void UpdateTime() {
+            long s=m_Timer.Enabled ? (DateTime.Now.Ticks-m_TStart) : Cube.CTime;
             s/=10000;
             int tms=(int)(s%1000); s/=1000;
             int ts=(int)(s%60); s/=60;
             int tm=(int)(s%60); s/=60;
             string m=String.Format("   Time: {0}:{1:D2}:{2:D2}.{3:D3}",s,tm,ts,tms);
-            m_lblCTime.Text=m;
-            RefreshStatusScrollHost();
+            SetStatusText(m_lblCTime,m);
         }
 
         private void Form1_KeyPress(object sender,KeyPressEventArgs e) {

@@ -135,13 +135,11 @@ namespace _3dedit
                                                 Cube.ApplyMacro(cmap, CurMacro.Code, CurMacro.LMacro, MacroReverse);
                                                 ProcessHighLights();
                                                 TestBuild();
-                                                Redraw();
                                             }
                                         }
                                         CurStructuredMacro = null;
                                         CurStructuredOverrideMasks = null;
                                         RecordingMacroStatus = OldRecMacroStatus;
-                                        RedrawClickStatus();
                                     }
                                 }
                             } else {

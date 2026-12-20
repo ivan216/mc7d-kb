@@ -57,13 +57,14 @@ namespace _3dedit
         void TestBuild() {
             if(qSolved) return;
             if(Cube.LShuffle == 0) return;
-            if(!m_TRun) {
+            if(!m_Timer.Enabled) {
                 m_TStart=DateTime.Now.Ticks-Cube.CTime;
-                m_TRun=true;
+                m_Timer.Start();
             }
             if(Cube.CheckCube()) {
-                m_TRun=false;
                 Cube.CTime=DateTime.Now.Ticks-m_TStart;
+                m_Timer.Stop();
+                UpdateTime();
                 RedrawClickStatus();
                 MessageBox.Show(string.Format("You have solved {0}^{1} cube scrambled by {2} twists.\r\nCongratulations!",Cube.N,Cube.D,Cube.LShuffle));
                 qSolved=true;
@@ -110,12 +111,14 @@ namespace _3dedit
             ClearPendingStructuredMacroState();
             StructuredRecorder.Cancel();
 
-            m_TRun=false;
             ShowCube(reclaim);
             dxControl2.ParkCamera(true);
         }
 
         void ShowCube(bool reclaim=false) {
+            // New, scrambled and loaded puzzles wait for the next move.
+            m_Timer.Stop();
+            UpdateTime();
             if(CubeView==null) {
                 CubeView=new CubeObj();
                 dxControl2.AddMesh(CubeView);
@@ -207,7 +210,6 @@ namespace _3dedit
 
         private void mi_Reset_Click(object sender,EventArgs e) {
             NewScene(false);
-            RedrawClickStatus();
         }
 
         bool BlockStructuredRecordingUndoRedo() {
@@ -266,7 +268,6 @@ namespace _3dedit
             RecordingMacroStatus=OldRecMacroStatus=REC_MACRO_NONE;
             ClearPendingStructuredMacroState();
             qSolved=false;
-            m_TRun=false;
             ShowCube();
         }
 

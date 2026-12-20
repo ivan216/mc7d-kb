@@ -38,7 +38,6 @@ namespace _3dedit
             BindCube(Cube);
             m_FileName=path;
             Text=path+" - MC7D";
-            m_TRun=false;
             RecordingMacroStatus=OldRecMacroStatus=REC_MACRO_NONE;
             ClearPendingStructuredMacroState();
             StructuredRecorder.Cancel();
@@ -83,7 +82,7 @@ namespace _3dedit
         }
 
         void SavePuzzle(string path,bool stripMarkers) {
-            if(m_TRun) Cube.CTime=DateTime.Now.Ticks-m_TStart;
+            if(m_Timer.Enabled) Cube.CTime=DateTime.Now.Ticks-m_TStart;
             string error;
             if(!Cube.TrySave(path,stripMarkers,out error)) {
                 MessageBox.Show("Cannot save file "+path+"\r\n\r\n"+error,"MC7D",

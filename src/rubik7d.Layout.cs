@@ -8,6 +8,7 @@ namespace _3dedit
     public partial class Form1
     {
         Panel _statusScrollHost;
+        bool _statusLayoutPending;
         ToolStripMenuItem _menuOverflowItem;
         List<ToolStripMenuItem> _topMenuItems;
         bool _menuOverflowLayoutBusy;
@@ -259,6 +260,31 @@ namespace _3dedit
             activeKeybind.DropDownDirection = ToolStripDropDownDirection.AboveRight;
             foreach (ToolStripItem item in statusStrip1.Items)
                 item.Overflow = ToolStripItemOverflow.Never;
+        }
+
+        private void SetStatusText(ToolStripItem item, string text)
+        {
+            if (item.Text == text) return;
+            if (!IsHandleCreated || _statusScrollHost == null)
+            {
+                item.Text = text;
+                return;
+            }
+
+            // ToolStrip normally lays out every item on each Text change, even for a clock tick.
+            Size before = item.GetPreferredSize(Size.Empty);
+            statusStrip1.SuspendLayout();
+            try { item.Text = text; }
+            finally { statusStrip1.ResumeLayout(false); }
+            item.Invalidate();
+            if (_statusLayoutPending || before == item.GetPreferredSize(Size.Empty)) return;
+
+            // Multiple labels can grow together (e.g. Twists and RevStack at 99 -> 100).
+            _statusLayoutPending = true;
+            BeginInvoke((MethodInvoker)delegate {
+                _statusLayoutPending = false;
+                if (!IsDisposed && !Disposing) RefreshStatusScrollHost();
+            });
         }
 
         private void RefreshStatusScrollHost()
