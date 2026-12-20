@@ -13,6 +13,7 @@ namespace _3dedit {
         public const int MaxN = 9;
         int NC,N2;
         byte[] Cube,Cube2;
+        int _mismatchA=-1,_mismatchB;
         public BitArray HighLighted;
         BitArray _stickerMask; // Occupied positions stay fixed across twists.
         public ushort[] OrbitSig;
@@ -106,6 +107,7 @@ namespace _3dedit {
             partialTwist3c = new PartialTwist3c();
             LayerOverrides = new HashSet<Keybindings.Layer>();
 
+            _mismatchA=-1;
             InitCube();
             LSeq=LPtr=LShuffle=NTwists=0;
             Seq=new int[10000];
@@ -115,25 +117,43 @@ namespace _3dedit {
         int dnorm(int v) { return v==0 ? 1 : v==N+1 ? N : v; }
 
         public bool CheckCube() {
-            byte[] F=new byte[2*D];
-            for(int i=0;i<NC;i++) {
-                if(Cube[i]==0) continue;
-                int v=i;
-                for(int j=0;j<D;j++) {
-                    int k=v%N2; v/=N2;
-                    if(k==0) {
-                        if(F[j]!=0 && F[j]!=Cube[i]) return false;
-                        F[j]=Cube[i];
-                        break;
-                    }
-                    if(k==N+1) {
-                        if(F[j+D]!=0 && F[j+D]!=Cube[i]) return false;
-                        F[j+D]=Cube[i];
-                        break;
-                    }
-                }
+            // Twists move colors, not positions. These two cells still share a face.
+            if(_mismatchA>=0 && Cube[_mismatchA]!=Cube[_mismatchB]) return false;
+            if(NC==0) return true;
+
+            // (1,1,...,1) in base N2. Offsetting one digit to 0 or N+1
+            // gives a reference sticker for that face, regardless of orientation.
+            int corner=(NC-1)/(N2-1);
+            return CheckRows(0,NC/N2,corner,-1);
+        }
+
+        // A sticker has exactly one boundary digit. Once a face is selected,
+        // only descend through interior digits on the remaining axes.
+        bool CheckRows(int start,int stride,int corner,int first) {
+            if(stride>1) {
+                int next=stride/N2;
+                if(first<0 && !CheckRows(start,next,corner,corner-stride)) return false;
+                for(int k=1;k<=N;k++)
+                    if(!CheckRows(start+k*stride,next,corner,first)) return false;
+                return first>=0 || CheckRows(start+(N+1)*stride,next,corner,corner+N*stride);
+            }
+
+            // The innermost row has either two end stickers or N contiguous ones.
+            if(first<0) {
+                if(Cube[start]!=Cube[corner-1]) return RecordMismatch(corner-1,start);
+                if(Cube[start+N+1]!=Cube[corner+N]) return RecordMismatch(corner+N,start+N+1);
+            } else {
+                byte color=Cube[first];
+                for(int i=start+1;i<=start+N;i++)
+                    if(Cube[i]!=color) return RecordMismatch(first,i);
             }
             return true;
+        }
+
+        bool RecordMismatch(int a,int b) {
+            _mismatchA=a;
+            _mismatchB=b;
+            return false;
         }
 
     }

@@ -55,6 +55,29 @@ static class TwistRegression {
         return count;
     }
 
+    static void CheckSolved(Cube7D cube,int n,int dim) {
+        cube.Init(n,dim);
+        if(!cube.CheckCube()) throw new Exception("New puzzle not solved");
+        cube.MakeTwist(0,1,2,(1<<n)-1);
+        if(!cube.CheckCube()) throw new Exception("Whole-cube rotation changed solved state");
+
+        // Move a single error through every sticker, including each face's reference.
+        // Each repair must invalidate the previous mismatch, not prove the cube solved.
+        byte[] cells=Cells(cube);
+        for(int i=0;i<cells.Length;i++) {
+            byte color=cells[i];
+            if(color==0) continue;
+            cells[i]=(byte)(color==1 ? 2 : 1);
+            if(cube.CheckCube() || cube.CheckCube())
+                throw new Exception(string.Format("Missed sticker {0} on {1}^{2}",i,n,dim));
+            cells[i]=color;
+        }
+        if(!cube.CheckCube()) throw new Exception("Repaired puzzle not solved");
+        cube.Twist(1,2,3,1);
+        if(cube.CheckCube() || !cube.Undo() || !cube.CheckCube() || !cube.Redo() || cube.CheckCube())
+            throw new Exception("Incorrect solved state after twist, undo or redo");
+    }
+
     static void CheckScramble(int n,int dim) {
         const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
         var scramble=typeof(Cube7D).GetMethod("Scramble",flags);
@@ -148,11 +171,14 @@ static class TwistRegression {
 
     static void Main() {
         CheckShortcuts();
+        var cube=new Cube7D();
+        for(int dim=7;dim>=4;dim--) CheckSolved(cube,2,dim);
+        CheckSolved(cube,3,4);
         int count=Check(9,4)+Check(4,5)+Check(3,6)+Check(2,7)+Check(3,7);
         CheckScramble(9,4);
         CheckScramble(4,5);
         CheckScramble(3,6);
         CheckScramble(2,7);
-        Console.WriteLine("Passed keyboard checks, {0} twists and 24 scrambles",count);
+        Console.WriteLine("Passed keyboard and solved checks, {0} twists and 24 scrambles",count);
     }
 }
