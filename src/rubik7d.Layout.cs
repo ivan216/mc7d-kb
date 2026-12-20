@@ -8,10 +8,11 @@ namespace _3dedit
     public partial class Form1
     {
         Panel _statusScrollHost;
-        bool _statusLayoutPending;
+        bool _barLayoutPending;
+        int _barWidth = -1;
         ToolStripMenuItem _menuOverflowItem;
         List<ToolStripMenuItem> _topMenuItems;
-        bool _menuOverflowLayoutBusy;
+        int _visibleMenuCount = -1;
         const int SidePanelResizeGripWidth = 6;
         const int SidePanelMinWidth = 160;
         int _sidePanelMaxWidth;
@@ -191,10 +192,6 @@ namespace _3dedit
         {
             UpdateSidePanelScrollBounds();
             UpdateToggleButtonPosition();
-            panel2.PerformLayout();
-            this.PerformLayout();
-            UpdateMenuOverflowLayout();
-            RefreshStatusScrollHost();
             if (dxControl2 != null)
                 dxControl2.Invalidate();
         }
@@ -214,6 +211,7 @@ namespace _3dedit
         private void Form1_Load(object sender, EventArgs e) {
             // Initialize button position on form load
             UpdateResponsiveLayout();
+            RequestBarLayout();
 
             // Create the chips once, after the form has applied its initial scaling.
             m_orbChipMap=new Dictionary<int,CheckBox>();
@@ -243,9 +241,9 @@ namespace _3dedit
             panel2.Controls.Add(_statusScrollHost);
             _statusScrollHost.Controls.Add(statusStrip1);
 
-            statusStrip1.Dock = DockStyle.None;
-            statusStrip1.Location = new Point(0, 0);
-            statusStrip1.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            // Fill the scrollable width without counting the previous window's
+            // empty space as content while the deferred resize is pending.
+            statusStrip1.Dock = DockStyle.Top;
             statusStrip1.AutoSize = false;
             statusStrip1.CanOverflow = false;
             statusStrip1.GripStyle = ToolStripGripStyle.Hidden;
@@ -277,13 +275,23 @@ namespace _3dedit
             try { item.Text = text; }
             finally { statusStrip1.ResumeLayout(false); }
             item.Invalidate();
-            if (_statusLayoutPending || before == item.GetPreferredSize(Size.Empty)) return;
+            if (!_barLayoutPending && before != item.GetPreferredSize(Size.Empty)) RequestBarLayout();
+        }
 
-            // Multiple labels can grow together (e.g. Twists and RevStack at 99 -> 100).
-            _statusLayoutPending = true;
+        // Measure once after docking settles, including any label changes in the same turn.
+        private void RequestBarLayout()
+        {
+            if (_barLayoutPending || !IsHandleCreated || IsDisposed || Disposing) return;
+            _barLayoutPending = true;
             BeginInvoke((MethodInvoker)delegate {
-                _statusLayoutPending = false;
-                if (!IsDisposed && !Disposing) RefreshStatusScrollHost();
+                _barLayoutPending = false;
+                if (IsDisposed || Disposing) return;
+                if (_barWidth != panel2.ClientSize.Width)
+                {
+                    _barWidth = panel2.ClientSize.Width;
+                    UpdateMenuOverflowLayout();
+                }
+                RefreshStatusScrollHost();
             });
         }
 
@@ -316,13 +324,12 @@ namespace _3dedit
                 contentHeight = Math.Max(contentHeight, itemHeight + item.Margin.Vertical);
             }
 
-            contentWidth = Math.Max(contentWidth, _statusScrollHost.ClientSize.Width);
             contentHeight = Math.Max(contentHeight, statusStrip1.Height);
 
             bool needsHorizontalScroll = contentWidth > _statusScrollHost.ClientSize.Width;
             _statusScrollHost.Height = contentHeight + (needsHorizontalScroll ? SystemInformation.HorizontalScrollBarHeight : 0);
-            statusStrip1.Size = new Size(contentWidth, contentHeight);
-            _statusScrollHost.AutoScrollMinSize = new Size(statusStrip1.Size.Width, 0);
+            statusStrip1.Height = contentHeight;
+            _statusScrollHost.AutoScrollMinSize = new Size(contentWidth, 0);
             _statusScrollHost.PerformLayout();
             panel2.PerformLayout();
         }
@@ -390,6 +397,7 @@ namespace _3dedit
             _menuOverflowItem.AutoSize = true;
             _menuOverflowItem.Alignment = ToolStripItemAlignment.Left;
             _menuOverflowItem.Overflow = ToolStripItemOverflow.Never;
+            _menuOverflowItem.DropDownOpening += (s, e) => SyncOverflowItems(_menuOverflowItem.DropDownItems);
 
             HookMenuReleaseHandlers(_menuOverflowItem);
             foreach (ToolStripMenuItem item in _topMenuItems)
@@ -421,91 +429,57 @@ namespace _3dedit
             ReleaseAllKeyboardState();
         }
 
+        // The overflow menu reuses copies across resizes. Read mutable menu state
+        // from the original items when the user opens it, not on every width change.
+        private static void SyncOverflowItems(ToolStripItemCollection items)
+        {
+            foreach (ToolStripItem item in items)
+            {
+                var copy = item as ToolStripMenuItem;
+                if (copy == null || !(copy.Tag is ToolStripMenuItem source)) continue;
+                copy.Enabled = source.Enabled;
+                copy.CheckState = source.CheckState;
+                if (copy.HasDropDownItems) SyncOverflowItems(copy.DropDownItems);
+            }
+        }
+
         private void UpdateMenuOverflowLayout()
         {
-            if (_menuOverflowLayoutBusy || menuStrip1 == null || _menuOverflowItem == null || _topMenuItems == null)
-                return;
+            int available = menuStrip1.ClientSize.Width - menuStrip1.Margin.Horizontal - menuStrip1.Padding.Horizontal;
+            int visible = 0, used = 0;
+            foreach (ToolStripMenuItem item in _topMenuItems)
+            {
+                int width = item.GetPreferredSize(Size.Empty).Width;
+                if (used + width > available) break;
+                used += width;
+                visible++;
+            }
+            if (visible < _topMenuItems.Count)
+            {
+                available -= _menuOverflowItem.GetPreferredSize(Size.Empty).Width;
+                while (visible > 0 && used > available)
+                    used -= _topMenuItems[--visible].GetPreferredSize(Size.Empty).Width;
+            }
+            if (visible == _visibleMenuCount) return;
 
-            if (menuStrip1.ClientSize.Width <= 0)
-                return;
-
-            _menuOverflowLayoutBusy = true;
+            menuStrip1.SuspendLayout();
             try
             {
-                menuStrip1.SuspendLayout();
+                for (int i = 0; i < _topMenuItems.Count; i++)
+                    _topMenuItems[i].Available = i < visible;
 
-                if (!menuStrip1.Items.Contains(_menuOverflowItem))
-                    menuStrip1.Items.Add(_menuOverflowItem);
-
-                int available = Math.Max(0, menuStrip1.ClientSize.Width - menuStrip1.Margin.Horizontal - menuStrip1.Padding.Horizontal);
-                int overflowWidth = _menuOverflowItem.GetPreferredSize(Size.Empty).Width;
-
-                List<ToolStripMenuItem> overflow = new List<ToolStripMenuItem>();
-
-                foreach (ToolStripMenuItem item in _topMenuItems)
-                    item.Visible = true;
-
-                int used = 0;
-                bool needOverflow = false;
-                foreach (ToolStripMenuItem item in _topMenuItems)
-                {
-                    int width = item.GetPreferredSize(Size.Empty).Width;
-                    if (!needOverflow && used + width <= available)
-                    {
-                        item.Visible = true;
-                        used += width;
-                    }
-                    else
-                    {
-                        needOverflow = true;
-                        item.Visible = false;
-                        overflow.Add(item);
-                    }
-                }
-
-                bool showOverflow = overflow.Count > 0;
-                if (showOverflow)
-                {
-                    int budget = Math.Max(0, available - overflowWidth);
-                    overflow.Clear();
-                    used = 0;
-                    needOverflow = false;
-
-                    foreach (ToolStripMenuItem item in _topMenuItems)
-                    {
-                        int width = item.GetPreferredSize(Size.Empty).Width;
-                        if (!needOverflow && used + width <= budget)
-                        {
-                            item.Visible = true;
-                            used += width;
-                        }
-                        else
-                        {
-                            needOverflow = true;
-                            item.Visible = false;
-                            overflow.Add(item);
-                        }
-                    }
-                }
-
-                _menuOverflowItem.DropDownItems.Clear();
-                if (showOverflow)
-                {
-                    foreach (ToolStripMenuItem item in overflow)
-                        _menuOverflowItem.DropDownItems.Add(CloneMenuItem(item));
-                    _menuOverflowItem.Visible = true;
-                }
-                else
-                {
-                    _menuOverflowItem.Visible = false;
-                }
+                // Overflow is always a suffix. Only its leading items can change.
+                var items = _menuOverflowItem.DropDownItems;
+                int hidden = _topMenuItems.Count - visible;
+                while (items.Count > hidden) items[0].Dispose();
+                while (items.Count < hidden)
+                    items.Insert(0, CloneMenuItem(_topMenuItems[_topMenuItems.Count - items.Count - 1]));
+                _menuOverflowItem.Available = hidden != 0;
+                _visibleMenuCount = visible;
             }
             finally
             {
                 menuStrip1.ResumeLayout(true);
-                menuStrip1.PerformLayout();
-                menuStrip1.Invalidate();
-                _menuOverflowLayoutBusy = false;
             }
         }
 

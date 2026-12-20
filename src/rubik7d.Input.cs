@@ -59,11 +59,7 @@ namespace _3dedit
 
             var action = ResolveKeybindAction(keyCode);
 
-            if (action == null)
-            {
-                RefreshKeybindsReferenceDisplay();
-                return;
-            }
+            if (action == null) return;
 
             _activeKeyActions[keyCode] = action;
 
@@ -86,11 +82,7 @@ namespace _3dedit
         {
             Keys keyCode = e.KeyCode;
 
-            if (!_activeKeyActions.TryGetValue(keyCode, out var action))
-            {
-                RefreshKeybindsReferenceDisplay();
-                return;
-            }
+            if (!_activeKeyActions.TryGetValue(keyCode, out var action)) return;
 
             _activeKeyActions.Remove(keyCode);
 
@@ -142,7 +134,11 @@ namespace _3dedit
                 action.OnKeyUp(ref Cube, ref redraw, ref didTwist);
                 if (redraw && NeedsKeyRedraw(action, didTwist)) refresh = true;
             }
-            _activeKeyActions.Clear();
+            if (_activeKeyActions.Count != 0)
+            {
+                _activeKeyActions.Clear();
+                RefreshKeybindsReferenceDisplay();
+            }
 
             // Release Cube grip if any
             if (Cube != null && Cube.Gripped[0] != -1)
@@ -290,7 +286,9 @@ namespace _3dedit
 
                 if (m.Msg == WM_KEYDOWN || m.Msg == WM_KEYUP || m.Msg == WM_SYSKEYDOWN || m.Msg == WM_SYSKEYUP)
                 {
-                    _form.RefreshKeybindsReferenceDisplay();
+                    // Even unbound keys and controls that keep their own input need a repaint.
+                    // The action handlers sync consumed modifiers after dispatch.
+                    _form.KeybindsRef?.RefreshDisplay();
 
                     Control control = Control.FromChildHandle(m.HWnd);
                     if (control == null || control.FindForm() != _form)

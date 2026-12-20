@@ -113,6 +113,87 @@ static class StatusRegression {
         Check(scene.SceneChanged && !Get<bool>("AltHighlight"),"Layer should clear temporary highlight");
     }
 
+    static void CheckReference() {
+        var bindings=Get<Keybindings>("Keybinds");
+        bindings.activeKeybinds.binds["ShiftKey"]=new Keybindings.Layer(1);
+        using(var reference=new KeybindsReference(bindings,Get<MenuStrip>("menuStrip1")) {
+            ShowInTaskbar=false, Opacity=0
+        }) {
+            typeof(Form1).GetField("KeybindsRef",Private).SetValue(form,reference);
+            reference.Show(form);
+            Application.DoEvents();
+            int requests=0;
+            reference.Invalidated+=delegate { requests++; };
+            var shift=new IntPtr((int)Keys.ShiftKey);
+            var down=Message.Create(Get<DXControl>("dxControl2").Handle,0x100,shift,IntPtr.Zero);
+            Check(!Application.FilterMessage(ref down),"Viewport key intercepted");
+            Key(Keys.ShiftKey,true);
+            Check(requests==1 && reference.ConsumedModifiers==Keys.Shift,"Viewport modifier refresh");
+            reference.Update();
+            requests=0;
+            var up=Message.Create(Get<CheckBox>("cb_Show1C").Handle,0x101,shift,IntPtr.Zero);
+            Check(Application.FilterMessage(ref up) && requests==1 &&
+                reference.ConsumedModifiers==Keys.None,"Sidebar modifier release");
+            reference.Update();
+            requests=0;
+            down.HWnd=Get<NumericUpDown>("nud_GripLayer1").Handle;
+            Check(!Application.FilterMessage(ref down) && requests==1 &&
+                reference.ConsumedModifiers==Keys.None,"Numeric input should only refresh the reference");
+            Key(Keys.ShiftKey,true);
+            Call("ReleaseAllKeyboardState");
+            Check(reference.ConsumedModifiers==Keys.None,"Stale modifier after focus loss");
+            typeof(Form1).GetField("KeybindsRef",Private).SetValue(form,null);
+        }
+    }
+
+    static void CheckResize() {
+        var side=Get<Panel>("panel1");
+        var host=Get<Panel>("_statusScrollHost");
+        var strip=Get<StatusStrip>("statusStrip1");
+        var overflow=Get<ToolStripMenuItem>("_menuOverflowItem");
+        var menus=Get<List<ToolStripMenuItem>>("_topMenuItems");
+        // Check before the deferred layout as well as after it: a stale scroll
+        // extent can briefly show a scrollbar on every pixel of a wide resize.
+        Application.DoEvents();
+        for(int i=0;i<10;i++) {
+            form.Width--;
+            Check(!host.HorizontalScroll.Visible,"Transient scrollbar while shrinking wide window");
+            Application.DoEvents();
+            Check(!host.HorizontalScroll.Visible && strip.Width==host.ClientSize.Width,
+                "Wide status strip did not fill the host");
+        }
+        int narrow=side.Width+130;
+        form.ClientSize=new Size(narrow,700);
+        Application.DoEvents();
+        Check(overflow.Visible && overflow.DropDownItems.Count>0 && host.HorizontalScroll.Visible,
+            "Missing narrow-window overflow");
+        var last=overflow.DropDownItems[overflow.DropDownItems.Count-1];
+        int layouts=0;
+        strip.Layout+=delegate { layouts++; };
+        form.Height+=10;
+        Application.DoEvents();
+        Check(layouts==0,"Height change remeasured the status strip");
+        for(int i=1;i<=15;i++) form.Width++;
+        Application.DoEvents();
+        Check(overflow.DropDownItems[overflow.DropDownItems.Count-1]==last,"Rebuilt unchanged menu");
+        Check(layouts==1,"Repeated status layout during narrow resize: "+layouts);
+        Call("SetPanelCollapsed",true);
+        Application.DoEvents();
+        Check(!side.Visible && host.Width==form.ClientSize.Width,"Collapsed sidebar width");
+        Call("SetPanelCollapsed",false);
+        Application.DoEvents();
+        Check(side.Visible && host.Width==form.ClientSize.Width-side.Width,"Expanded sidebar width");
+        int start=menus.Count-overflow.DropDownItems.Count;
+        for(int i=0;i<menus.Count;i++) {
+            Check(menus[i].Available==(i<start),"Top-level menu visibility");
+            if(i>=start) Check(overflow.DropDownItems[i-start].Tag==menus[i],"Overflow order");
+        }
+        form.ClientSize=new Size(1350,720);
+        Application.DoEvents();
+        Check(!overflow.Visible && overflow.DropDownItems.Count==0 && !host.HorizontalScroll.Visible,
+            "Stale overflow after widening");
+    }
+
     sealed class FrameCounter : IDXObject {
         public int frames;
         public void Render(S3DirectX scene) {
@@ -221,7 +302,9 @@ static class StatusRegression {
             using(form=new Form1 { ShowInTaskbar=false, Opacity=0 }) {
                 form.Show();
                 Run();
+                CheckResize();
                 CheckInput();
+                CheckReference();
                 CheckReplay();
             }
         } finally {

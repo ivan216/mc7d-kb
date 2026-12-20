@@ -77,9 +77,10 @@ namespace _3dedit
             InitializeStatusScrollHost();
             InitializeMenuOverflow();
             InitializeSidePanelResize();
-            UpdateMenuOverflowLayout();
-            panel1.VisibleChanged += (s, me) => { UpdateMenuOverflowLayout(); RefreshStatusScrollHost(); };
-            panel2.SizeChanged += (s, me) => { UpdateMenuOverflowLayout(); RefreshStatusScrollHost(); };
+            // Docking resolves both window and sidebar changes into the available bar width.
+            panel2.SizeChanged += (s, me) => {
+                if (panel2.ClientSize.Width != _barWidth) RequestBarLayout();
+            };
 
             // Wire up macro hotkey execution
             Keybindings.ExecuteMacroById = ExecuteMacroByIdCmd;

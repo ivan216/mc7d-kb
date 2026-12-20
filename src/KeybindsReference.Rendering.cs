@@ -7,14 +7,21 @@ namespace _3dedit
 {
     public partial class KeybindsReference
     {
+        bool _displayPending;
+
         /// <summary>Call from the main form on key events to refresh the display.</summary>
         public void RefreshDisplay()
         {
-            if (!_collapsed) Invalidate();
+            // The message filter sees physical keys before the action updates modifiers.
+            // OnPaint reads both states, so one invalidation covers both requests.
+            if (_displayPending || _collapsed || !Visible) return;
+            _displayPending = true;
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            _displayPending = false;
             base.OnPaint(e);
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
