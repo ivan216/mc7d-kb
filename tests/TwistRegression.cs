@@ -6,6 +6,7 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using _3dedit;
+using Axis=_3dedit.Keybindings.Axis;
 
 static class TwistRegression {
     static byte[] Cells(Cube7D cube) {
@@ -95,12 +96,63 @@ static class TwistRegression {
         }
     }
 
+    static void CheckShortcuts() {
+        var cube=new Cube7D();
+        for(int dim=4;dim<=7;dim++) {
+            cube.Init(2,dim);
+            foreach(var axis in new[]{Axis.V,Axis.U,Axis.T}) {
+                bool redraw=false, turned=false;
+                var grip=new Keybindings.Grip(axis,1);
+                grip.OnKeyDown(ref cube,ref redraw,ref turned);
+                cube.UpdateHighlights(null,false,null,null,null,null);
+                bool active=axis.idx<=dim;
+                if(redraw!=active || cube.Gripped[0]!=(active ? axis.idx : -1) ||
+                   cube.RotateCubeByGrip()!=active)
+                    throw new Exception("Grip or recenter on "+axis.name+" in "+dim+"D");
+                grip.OnKeyUp(ref cube,ref redraw,ref turned);
+                if(cube.Gripped[0]!=-1) throw new Exception("Stuck grip");
+            }
+        }
+
+        cube.Init(2,4);
+        int events=0;
+        cube.TwistExecuted+=delegate { events++; };
+        var before=(byte[])Cells(cube).Clone();
+        cube.Grip(Axis.W.idx,1);
+        bool draw=false, didTwist=false;
+        foreach(var action in new Keybindings.IAction[]{
+            new Keybindings.Grip(Axis.V,1),
+            new Keybindings.Grip(Axis.X,4),
+            new Keybindings.GripTwist(Axis.V,1,Axis.X,Axis.Y),
+            new Keybindings.GripTwist(Axis.Z,1,Axis.V,Axis.Y),
+            new Keybindings.Twist(Axis.W,Axis.X), // W conflicts with grip and remaps to V
+            new Keybindings.Twist2c(Axis.W,false),
+            new Keybindings.Twist2c(Axis.X,false)
+        }) {
+            action.OnKeyDown(ref cube,ref draw,ref didTwist);
+            action.OnKeyUp(ref cube,ref draw,ref didTwist);
+            if(draw || didTwist || cube.Gripped[0]!=Axis.W.idx || cube.Gripped[1]!=1)
+                throw new Exception("Unavailable binding changed held grip: "+action.Serialize());
+        }
+        cube.LayerOverrides.Add(new Keybindings.Layer(4)); // no third layer on a 2^4
+        var twist=new Keybindings.Twist(Axis.X,Axis.Y);
+        twist.OnKeyDown(ref cube,ref draw,ref didTwist);
+        if(draw || didTwist || events!=0 || cube.LSeq!=0 || cube.NTwists!=0 || !before.SequenceEqual(Cells(cube)))
+            throw new Exception("Invalid keyboard twist executed or recorded");
+        cube.LayerOverrides.Add(new Keybindings.Layer(1));
+        twist.OnKeyDown(ref cube,ref draw,ref didTwist);
+        if(!draw || !didTwist || events!=1 || cube.GetLayerMask()!=1 || cube.NTwists!=1 ||
+           !cube.Undo() || !before.SequenceEqual(Cells(cube)))
+            throw new Exception("Valid layers lost after invalid keyboard input");
+    }
+
     static void Main() {
+        CheckShortcuts();
         int count=Check(9,4)+Check(4,5)+Check(3,6)+Check(2,7)+Check(3,7);
         CheckScramble(9,4);
         CheckScramble(4,5);
         CheckScramble(3,6);
         CheckScramble(2,7);
-        Console.WriteLine("Passed {0} twists and 24 scrambles",count);
+        Console.WriteLine("Passed keyboard checks, {0} twists and 24 scrambles",count);
     }
 }

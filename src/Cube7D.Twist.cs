@@ -21,11 +21,13 @@ namespace _3dedit {
             }
         }
 
+        bool IsActiveAxis(int axis) {
+            return axis >= 1 && axis <= D;
+        }
+
         public bool TwistGrip(int f1, int f2) {
-            if (Gripped[0] < 0)
-            {
-                return false;
-            }
+            // A keybinding can remap a conflicting rotation axis (W -> V).
+            if (!IsActiveAxis(Gripped[0]) || !IsActiveAxis(f1) || !IsActiveAxis(f2)) return false;
             int f0 = Orient[Gripped[0] - 1];
             f1 = Orient[f1 - 1];
             f2 = Orient[f2 - 1];
@@ -34,15 +36,12 @@ namespace _3dedit {
 
         public int NormGripMask(int m0)
         {
-            return m0 < 0 ? reverse(-m0) : m0;
+            return m0 < 0 ? reverse(-m0) : m0 & ((1 << N) - 1);
         }
-        public void Grip(int f0, int m0) {
+        public bool Grip(int f0, int m0) {
             m0 = NormGripMask(m0);
-
-            if (Gripped[0] == f0 && Gripped[1] == m0)
-            {
-                Gripped[0] = -1;
-            }
+            // Layouts are shared across dimensions and sizes. Ignore unavailable grips.
+            if (f0 != -1 && (!IsActiveAxis(f0) || m0 == 0)) return false;
 
             Gripped[0] = f0;
             Gripped[1] = m0;
@@ -52,10 +51,12 @@ namespace _3dedit {
                 partialTwist.toAxis = null;
                 partialTwist.fromAxis = null;
             }
+            return true;
         }
 
         public bool Twist(int f0,int f1,int f2,int m0) {
             NormTwist(ref f0,ref f1,ref f2,ref m0);
+            if(!IsActiveAxis(f0) || !IsActiveAxis(f1) || !IsActiveAxis(f2) || m0==0) return false;
             if(f0==f1 || f0==f2 ||f1==f2) return false;
             int codeF0=f0,codeF1=f1,codeF2=f2,codeMask=m0;
             f0--; f1--; f2--;
@@ -133,10 +134,7 @@ namespace _3dedit {
             int res = 0;
             foreach( var item in LayerOverrides)
             {
-                // Normalize negative masks the same way as NormGripMask: -X -> reverse(X)
-                int m = item.layerMask;
-                if (m < 0) m = reverse(-m);
-                res |= m;
+                res |= NormGripMask(item.layerMask);
             }
 
             if ((Gripped[1]&reverse(1)) != 0)
@@ -165,7 +163,10 @@ namespace _3dedit {
         {
             f0 = Gripped[0];
             m0 = GetLayerMask();
-            if (f0 == -1) return;
+            if (!IsActiveAxis(f0) || m0 == 0) {
+                f0 = -1;
+                return;
+            }
 
             f0 = Orient[f0 - 1];
             if (f0 < 0) f0 = -f0;

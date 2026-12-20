@@ -25,16 +25,12 @@ namespace _3dedit
 
             public void OnKeyDown(ref Cube7D Cube, ref bool redraw, ref bool didTwist)
             {
-                if (Cube.Gripped[0] == -1)
-                {
-                    return;
-                }
+                if (TryTwist(Cube)) redraw = didTwist = true;
+            }
 
-                if (Cube.D < fromAxis.idx || Cube.D < toAxis.idx)
-                {
-                    return;
-                }
-
+            internal bool TryTwist(Cube7D Cube)
+            {
+                if (Cube.Gripped[0] == -1) return false;
                 Axis from = fromAxis;
                 Axis to = toAxis;
                 bool flip = false;
@@ -61,10 +57,7 @@ namespace _3dedit
                     to = tmp;
                 }
 
-                Cube.TwistGrip(from.idx, to.idx);
-
-                redraw = true;
-                didTwist = true;
+                return Cube.TwistGrip(from.idx, to.idx);
             }
 
             public void OnKeyUp(ref Cube7D Cube, ref bool redraw, ref bool didTwist) { }
@@ -157,9 +150,20 @@ namespace _3dedit
 
             public void OnKeyDown(ref Cube7D Cube, ref bool redraw, ref bool didTwist)
             {
-                Cube.Grip(axis.idx, this.NormLayerMask());
-                redraw = true;
+                if (Cube.Grip(axis.idx, NormLayerMask())) redraw = true;
             }
+
+            internal bool TryTwist(Cube7D cube, Twist twist)
+            {
+                // A rejected compound binding must neither use nor release a held grip.
+                int held = cube.Gripped[0], mask = cube.Gripped[1];
+                if (!cube.Grip(axis.idx, NormLayerMask())) return false;
+                bool turned = twist.TryTwist(cube);
+                if (turned) cube.Grip(-1, 1);
+                else cube.Grip(held, mask);
+                return turned;
+            }
+
             public void OnKeyUp(ref Cube7D Cube, ref bool redraw, ref bool didTwist)
             {
                 int m0 = Cube.NormGripMask(this.NormLayerMask());
@@ -239,11 +243,7 @@ namespace _3dedit
         {
             public void OnKeyDown(ref Cube7D Cube, ref bool redraw, ref bool didTwist)
             {
-                if (Cube.Gripped[0] != -1)
-                {
-                    Cube.RotateCubeByGrip();
-                    redraw = true;
-                }
+                if (Cube.RotateCubeByGrip()) redraw = true;
             }
             public void OnKeyUp(ref Cube7D Cube, ref bool redraw, ref bool didTwist) { }
 
@@ -283,10 +283,7 @@ namespace _3dedit
             public void OnKeyDown(ref Cube7D Cube, ref bool redraw, ref bool didTwist) { }
             public void OnKeyUp(ref Cube7D Cube, ref bool redraw, ref bool didTwist)
             {
-                this.grip.OnKeyDown(ref Cube, ref redraw, ref didTwist);
-                this.twist.OnKeyDown(ref Cube, ref redraw, ref didTwist);
-                this.twist.OnKeyUp(ref Cube, ref redraw, ref didTwist);
-                this.grip.OnKeyUp(ref Cube, ref redraw, ref didTwist);
+                if (grip.TryTwist(Cube, twist)) redraw = didTwist = true;
             }
 
             public string Serialize()
@@ -379,9 +376,6 @@ namespace _3dedit
                     t.OnKeyUp(ref Cube, ref redraw, ref didTwist);
                     t.toAxis = null;
                     t.fromAxis = null;
-
-                    redraw = true;
-                    didTwist = true;
                 }
             }
            public void OnKeyUp(ref Cube7D Cube, ref bool redraw, ref bool didTwist) { }
@@ -580,16 +574,10 @@ namespace _3dedit
                     if (t3c.IsValid())
                     {
                         Grip grip = new Grip(t3c.gripAxis, t3c.gripLayerMask);
-                        grip.OnKeyDown(ref Cube, ref redraw, ref didTwist);
                         Twist twist = new Twist(t3c.fromAxis, t3c.toAxis);
-                        twist.OnKeyDown(ref Cube, ref redraw, ref didTwist);
-                        grip.OnKeyUp(ref Cube, ref redraw, ref didTwist);
-                        t3c.Reset();
+                        if (grip.TryTwist(Cube, twist)) didTwist = true;
                     }
-                    else
-                    {
-                        t3c.Reset();
-                    }
+                    t3c.Reset();
                     redraw = true;
                 }
             }
