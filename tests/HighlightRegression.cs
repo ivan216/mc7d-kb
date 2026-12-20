@@ -19,7 +19,12 @@ class HighlightRegression {
     // Independent reference: start at a sticker, find its piece and inspect both
     // neighbors on every axis. No traversal order, lookup tables or cached masks.
     bool MatchesColors(int i, bool byPiece) {
-        if (!byPiece) return colors[cells[i]] > 0 || (colors[cells[i]] == 0 && Array.IndexOf(colors, 1) < 0);
+        if (!byPiece) {
+            if (colors[cells[i]] != 0) return colors[cells[i]] > 0;
+            for (int a = 1; a <= cube.D; a++)
+                if (colors[a] > 0 || colors[a + 7] > 0) return false;
+            return true;
+        }
         int center = i;
         for (int a = 0; a < cube.D; a++) {
             int x = i / stride[a] % (cube.N + 2);
@@ -44,7 +49,7 @@ class HighlightRegression {
         int key = Cube7D.BuildOrbitKey(cube.OrbitSig[i], Kind(i));
         int count = key & 7;
         if (cubies[count] < 0) return false;
-        bool limited = Array.IndexOf(cubies, 1) >= 0;
+        bool limited = Array.IndexOf(cubies, 1, 1, cube.D) >= 0;
         bool selectedSibling = false;
         foreach (var item in orbits) {
             if (item.Value < 0 && item.Key == key) return false;
@@ -152,6 +157,22 @@ class HighlightRegression {
         Check();
         cubies[2] = 0;
         Check();
+        if (d < 7) {
+            // Higher-dimensional selections must not turn a neutral or exclusion-only
+            // filter into an inclusion filter, in either piece or sticker mode.
+            cubies[d + 1] = 1;
+            Check();
+            cubies[d + 1] = 0;
+            colors[d + 1] = colors[d + 8] = 1;
+            Check();
+            cubies[7] = 1;
+            colors[1] = cubies[1] = -1;
+            Check();
+            colors[d + 7] = cubies[d] = 1;
+            Check();
+            colors[d + 1] = colors[d + 8] = colors[1] = colors[d + 7] = 0;
+            cubies[7] = cubies[1] = cubies[d] = 0;
+        }
         cube.MakeTwist(0, 1, 2, 1);
         foreach (int key in cube.GetAllOrbitKeys()) {
             int c = key & 7;

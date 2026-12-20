@@ -272,12 +272,13 @@ namespace _3dedit
         }
 
         private bool NeedsReplayHighlight() {
-            return cb_HighlightByColors.CheckState != CheckState.Unchecked
-                && (HasSelection(FaceMask, 1, 14)
-                    || HasSelection(NColMask, 1, 7)
+            return Cube != null && cb_HighlightByColors.CheckState != CheckState.Unchecked
+                && (HasSelection(FaceMask, 1, Cube.D)
+                    || HasSelection(FaceMask, 8, 7 + Cube.D)
+                    || HasSelection(NColMask, 1, Cube.D)
                     || GetOrbitFilterMask() != null
-                    || HasSelection(GripAxisMask, 1, 7)
-                    || (Cube != null && Cube.Gripped[0] != -1));
+                    || HasSelection(GripAxisMask, 1, Cube.D)
+                    || Cube.Gripped[0] != -1);
         }
 
         private void mi_FullUndo_Click(object sender,EventArgs e) {

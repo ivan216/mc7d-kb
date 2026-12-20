@@ -15,6 +15,10 @@ namespace _3dedit {
         bool[] _allowedOrbits;
         readonly int[] _stickerOffsets = new int[7];
 
+        // Only bits 1..D are meaningful. Ignore absent dimensions before deciding
+        // whether a filter has inclusions or only exclusions.
+        int ActiveDimensionBits { get { return (1 << (D + 1)) - 2; } }
+
         // Masks are indexed from 1. A positive entry includes, a negative one excludes.
         // Null disables that filter. The held grip applies even with the sidebar off.
         public void UpdateHighlights(int[] colors, bool byPiece, int[] cubies,
@@ -22,6 +26,10 @@ namespace _3dedit {
             BitArray positions = GetPositionMask(cubies, orbits, gripAxes, gripLayers);
             int included, excluded;
             SelectionBits(colors, out included, out excluded);
+            // Opposite face colors are seven slots apart, even on smaller puzzles.
+            int validColors = ActiveDimensionBits | (ActiveDimensionBits << 7);
+            included &= validColors;
+            excluded &= validColors;
 
             // With exclusions alone, start with the candidate positions and remove matches.
             // With inclusions, build the color matches first and then intersect with positions.
@@ -33,10 +41,7 @@ namespace _3dedit {
             }
 
             if (byPiece) {
-                // Ignore colors of dimensions absent from this puzzle, as in the piece UI.
-                int sides = (1 << (D + 1)) - 2;
-                int valid = sides | (sides << 7);
-                HighlightPieces(D - 1, 0, NC / N2, 0, included & valid, excluded & valid, light);
+                HighlightPieces(D - 1, 0, NC / N2, 0, included, excluded, light);
             } else {
                 HighlightStickers(light ? included : excluded, light);
             }
@@ -77,6 +82,8 @@ namespace _3dedit {
                     if (entry.Value > 0) orbitCounts |= 1 << GetStkNColsFromOrbitKey(entry.Key);
                 included |= orbitCounts & ~excluded;
             }
+            included &= ActiveDimensionBits;
+            excluded &= ActiveDimensionBits;
             int counts = included != 0 ? included : ~excluded;
             bool hasGrip = SetAllowedLayers(gripAxes, gripLayers);
             if (!hasGrip && counts == -1 && orbits == null) return null;

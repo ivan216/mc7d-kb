@@ -58,6 +58,13 @@ static class StatusRegression {
         Check(scene.SceneChanged && Get<int[]>("GripAxisMask")[1]==1 &&
             Get<int[]>("NColMask")[1]==1 && Get<Dictionary<int,int>>("m_orbitMaskCache")[key]==1,
             "Deferred filters");
+        Call("btn_ResetHighlightSelection_Click",null,EventArgs.Empty);
+        Get<CheckBox>("cb_Show5C").CheckState=CheckState.Checked;
+        Get<CheckBox>("cb_GripAxis5").CheckState=CheckState.Checked;
+        Get<CheckBox>("cb_Col5").CheckState=Get<CheckBox>("cb_Col12").CheckState=CheckState.Checked;
+        Check(!(bool)Call("NeedsReplayHighlight"),"Inactive 4D filters triggered replay highlighting");
+        Get<CheckBox>("cb_Col11").CheckState=CheckState.Unchecked;
+        Check((bool)Call("NeedsReplayHighlight"),"Skipped valid opposite face in 4D");
         mode.CheckState=CheckState.Unchecked;
         Call("btn_ResetHighlightSelection_Click",null,EventArgs.Empty);
 
