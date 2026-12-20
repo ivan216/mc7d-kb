@@ -2,6 +2,8 @@
 // C:\Windows\Microsoft.NET\Framework\v3.5\csc /nologo /platform:x86 /r:mc7d.exe ..\..\..\tests\StatusRegression.cs
 // StatusRegression.exe
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -9,6 +11,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using _3dedit;
+using Axis=_3dedit.Keybindings.Axis;
 
 static class StatusRegression {
     [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
@@ -25,6 +28,130 @@ static class StatusRegression {
 
     static void Check(bool ok,string message) {
         if(!ok) throw new Exception(message);
+    }
+
+    static void Key(Keys key,bool down) {
+        Call(down ? "KeyDownEvt" : "KeyUpEvt",form,new KeyEventArgs(key));
+    }
+
+    static void TemporaryHighlight() {
+        var cube=Get<Cube7D>("Cube");
+        typeof(Cube7D).GetMethod("FindOtherStickers",Private).Invoke(cube,new object[]{0});
+        typeof(Form1).GetField("AltHighlight",Private).SetValue(form,true);
+        Get<DXControl>("dxControl2").Scene.SceneChanged=false;
+    }
+
+    static void CheckInput() {
+        var cube=Get<Cube7D>("Cube");
+        var scene=Get<DXControl>("dxControl2").Scene;
+        var mode=Get<CheckBox>("cb_HighlightByColors");
+        var cubies=Get<CheckBox>("cb_Show1C");
+        var axis=Get<CheckBox>("cb_GripAxis1");
+        var layer=Get<NumericUpDown>("nud_GripLayer1");
+        var chips=Get<Dictionary<int,CheckBox>>("m_orbChipMap");
+        int key=cube.GetAllOrbitKeys()[0];
+        scene.SceneChanged=false;
+        cubies.CheckState=axis.CheckState=chips[key].CheckState=CheckState.Checked;
+        layer.Value=2;
+        Check(!scene.SceneChanged && Get<int[]>("GripLayerNum")[1]==2,"Disabled filters");
+        mode.CheckState=CheckState.Indeterminate;
+        Check(scene.SceneChanged && Get<int[]>("GripAxisMask")[1]==1 &&
+            Get<int[]>("NColMask")[1]==1 && Get<Dictionary<int,int>>("m_orbitMaskCache")[key]==1,
+            "Deferred filters");
+        mode.CheckState=CheckState.Unchecked;
+        Call("btn_ResetHighlightSelection_Click",null,EventArgs.Empty);
+
+        var keys=new Keybindings.KeybindSet();
+        keys.binds["A"]=new Keybindings.Twist3c(Axis.W,false);
+        keys.binds["B"]=new Keybindings.Twist3c(Axis.X,false);
+        keys.binds["C"]=new Keybindings.Twist3c(Axis.Y,false);
+        keys.binds["D"]=new Keybindings.Twist3c(Axis.T,false); // unavailable in 4D
+        keys.binds["G"]=new Keybindings.Grip(Axis.W,1);
+        keys.binds["V"]=new Keybindings.Grip(Axis.V,1);
+        keys.binds["L"]=new Keybindings.Layer(2);
+        keys.binds["H"]=new Keybindings.GripTwist(Axis.W,1,Axis.X,Axis.Y);
+        Get<Keybindings>("Keybinds").activeKeybinds=keys;
+        var progress=Get<ToolStripProgressBar>("pb_ClickStatus");
+        scene.SceneChanged=false;
+        Key(Keys.V,true); Key(Keys.V,false);
+        Check(!scene.SceneChanged && cube.Gripped[0]==-1,"Unavailable 4D grip");
+        Key(Keys.L,true);
+        Key(Keys.A,true); Key(Keys.A,false);
+        Check(progress.Value==55 && cube.partialTwist3c.gripLayerMask==2,"Twist3c grip");
+        Key(Keys.L,false);
+        Key(Keys.B,true); Key(Keys.B,false);
+        Check(progress.Value==95 && !scene.SceneChanged,"Twist3c preview");
+        Key(Keys.C,true); Key(Keys.C,false);
+        Check(progress.Value==12 && scene.SceneChanged && cube.NTwists==1,"Twist3c completion");
+        scene.SceneChanged=false;
+        Key(Keys.A,true); Key(Keys.A,false);
+        Key(Keys.D,true); Key(Keys.D,false);
+        Check(progress.Value==12 && !scene.SceneChanged && cube.NTwists==1,"Twist3c cancellation");
+        Key(Keys.G,true);
+        var held=(BitArray)cube.HighLighted.Clone();
+        Key(Keys.V,true); Key(Keys.V,false);
+        Check(cube.Gripped[0]==Axis.W.idx,"Unavailable grip displaced held grip");
+        TemporaryHighlight();
+        layer.Value=2;
+        Check(scene.SceneChanged && !Get<bool>("AltHighlight"),"Restore temporary highlight");
+        for(int i=0;i<held.Length;i++) Check(held[i]==cube.HighLighted[i],"Lost grip highlight");
+        scene.SceneChanged=false;
+        Key(Keys.L,true);
+        Check(scene.SceneChanged && cube.GetLayerMask()==2,"Layer under grip");
+        Key(Keys.H,true);
+        Call("ReleaseAllKeyboardState");
+        Check(cube.NTwists==2 && cube.Gripped[0]==-1 && cube.LayerOverrides.Count==0,"Batch key release");
+        TemporaryHighlight();
+        Key(Keys.L,true); Key(Keys.L,false);
+        Check(scene.SceneChanged && !Get<bool>("AltHighlight"),"Layer should clear temporary highlight");
+    }
+
+    sealed class FrameCounter : IDXObject {
+        public int frames;
+        public void Render(S3DirectX scene) {
+            frames++;
+            // Check the mask seen by the renderer, before the final highlight sync can fix it.
+            byte[] cells; int[] map; float[][] coords; BitArray mask;
+            Get<Cube7D>("Cube").GetStickers(out cells,out map,out coords,out mask);
+            for(int i=0;i<cells.Length;i++) Check(mask[i]==(cells[i]==2),"Stale replay color");
+        }
+        public bool NeedLightning { get { return false; } }
+        public bool GetBounds(out RPoint min,out RPoint max) { min=max=RPoint.Zero; return false; }
+        public void CleanUp() {}
+    }
+
+    static void CheckReplay() {
+        var dx=Get<DXControl>("dxControl2");
+        var cube=Get<Cube7D>("Cube");
+        var skip=Get<NumericUpDown>("nudUndoFrameSkip");
+        var rate=Get<TrackBar>("m_trkFullUndoSpeed");
+        rate.Value=rate.Maximum;
+        while(cube.NTwists<6) cube.Twist(1,2,3,1);
+        Get<CheckBox>("cb_Col2").CheckState=CheckState.Checked;
+        var mode=Get<CheckBox>("cb_HighlightByColors");
+        mode.CheckState=CheckState.Indeterminate;
+        var counter=new FrameCounter();
+        dx.AddMesh(counter);
+        Application.DoEvents();
+        dx.ForceUpdate();
+        counter.frames=0;
+        skip.Value=2;
+        Call("mi_FullUndo_Click",null,EventArgs.Empty);
+        Check(cube.NTwists==0 && counter.frames==3 && !dx.Scene.SceneChanged,"Exact replay");
+        counter.frames=0;
+        skip.Value=4;
+        Call("mi_FullRedo_Click",null,EventArgs.Empty);
+        Check(cube.NTwists==6 && counter.frames==2 && !dx.Scene.SceneChanged,"Replay catch-up");
+        counter.frames=0;
+        form.BeginInvoke((MethodInvoker)delegate { Call("stopToolStripMenuItem_Click",null,EventArgs.Empty); });
+        Call("mi_FullUndo_Click",null,EventArgs.Empty);
+        Check(cube.NTwists==5 && counter.frames==1 && !dx.Scene.SceneChanged,"Interrupted replay");
+        dx.RemoveMesh(counter);
+        mode.CheckState=CheckState.Unchecked;
+        TemporaryHighlight();
+        skip.Value=1;
+        Call("mi_FullRedo_Click",null,EventArgs.Empty);
+        Check(!Get<bool>("AltHighlight") && dx.Scene.SceneChanged,"Replay must show restored highlight");
     }
 
     static void Run() {
@@ -87,6 +214,8 @@ static class StatusRegression {
             using(form=new Form1 { ShowInTaskbar=false, Opacity=0 }) {
                 form.Show();
                 Run();
+                CheckInput();
+                CheckReplay();
             }
         } finally {
             Environment.CurrentDirectory=previous;

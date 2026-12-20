@@ -77,7 +77,7 @@ namespace _3dedit
                 FaceFrom = 0;
                 ClickQual = true;
             }
-            PostKeybindAction(redraw, didTwist);
+            PostKeybindAction(action, redraw, didTwist);
 
             RefreshKeybindsReferenceDisplay();
         }
@@ -96,7 +96,7 @@ namespace _3dedit
 
             bool redraw = false, didTwist = false;
             action.OnKeyUp(ref Cube, ref redraw, ref didTwist);
-            PostKeybindAction(redraw, didTwist);
+            PostKeybindAction(action, redraw, didTwist);
 
             RefreshKeybindsReferenceDisplay();
         }
@@ -134,16 +134,13 @@ namespace _3dedit
         /// </summary>
         private void ReleaseAllKeyboardState()
         {
-            // Release all tracked key actions (layers, grips, etc.)
-            foreach (var kvp in _activeKeyActions)
+            // Some actions twist on key-up. Dispatch them all, then draw the final state once.
+            bool refresh = false;
+            foreach (var action in _activeKeyActions.Values)
             {
                 bool redraw = false, didTwist = false;
-                kvp.Value.OnKeyUp(ref Cube, ref redraw, ref didTwist);
-                if (redraw)
-                {
-                    ProcessHighLights();
-                    Redraw();
-                }
+                action.OnKeyUp(ref Cube, ref redraw, ref didTwist);
+                if (redraw && NeedsKeyRedraw(action, didTwist)) refresh = true;
             }
             _activeKeyActions.Clear();
 
@@ -151,25 +148,33 @@ namespace _3dedit
             if (Cube != null && Cube.Gripped[0] != -1)
             {
                 Cube.Grip(-1, 1);
+                refresh = true;
+            }
+            if (refresh)
+            {
                 ProcessHighLights();
                 Redraw();
             }
         }
 
-        private void PostKeybindAction(bool redraw, bool didTwist)
+        private bool NeedsKeyRedraw(Keybindings.IAction action, bool didTwist)
         {
+            if (didTwist || AltHighlight) return true;
+            if (action is Keybindings.Layer) return Cube.Gripped[0] != -1;
+            // An incomplete or cancelled Twist3c only changes the click indicator.
+            return !(action is Keybindings.Twist3c);
+        }
 
-            if (redraw)
+        private void PostKeybindAction(Keybindings.IAction action, bool redraw, bool didTwist)
+        {
+            if (redraw && NeedsKeyRedraw(action, didTwist))
             {
                 ProcessHighLights();
                 Redraw();
-                RedrawClickStatus();  // Update status bar for Twist3c progress
             }
+            if (redraw && !(action is Keybindings.Layer)) RedrawClickStatus();
 
-            if (didTwist)
-            {
-                TestBuild();
-            }
+            if (didTwist) TestBuild();
         }
 
         private void dxControl2_Leave(object sender, EventArgs e) {

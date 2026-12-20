@@ -281,51 +281,38 @@ namespace _3dedit
         }
 
         private void mi_FullUndo_Click(object sender,EventArgs e) {
-            if(BlockStructuredRecordingUndoRedo()) return;
-            m_runUndo=true;
-            int frameSkip=Math.Max(1,(int)nudUndoFrameSkip.Value);
-            int frameCount=0;
-            while(Cube.Undo()) {
-                frameCount++;
-                if(frameCount%frameSkip==0) {
-                    if(NeedsReplayHighlight()) ProcessHighLights();
-                    Redraw();
-                    dxControl2.Scene.Render3DEnvironment();
-                    Thread.Sleep(TRate);
-                }
-                Application.DoEvents();
-                if(!m_runUndo) break;
-            }
-            ProcessHighLights();
-            // Catch-up render if the last iteration was skipped
-            if(frameCount%frameSkip!=0) {
-                Redraw();
-                dxControl2.Scene.Render3DEnvironment();
-            }
+            RunReplay(undo:true);
         }
 
         private void mi_FullRedo_Click(object sender,EventArgs e) {
+            RunReplay(undo:false);
+        }
+
+        private void DrawReplayFrame() {
+            ShowRevStack();
+            // Use the idle renderer's dirty flag handling, so a presented frame isn't drawn twice.
+            dxControl2.ForceUpdate();
+        }
+
+        private void RunReplay(bool undo) {
             if(BlockStructuredRecordingUndoRedo()) return;
             m_runUndo=true;
             int frameSkip=Math.Max(1,(int)nudUndoFrameSkip.Value);
             int frameCount=0;
-            while(Cube.Redo()) {
+            while(undo ? Cube.Undo() : Cube.Redo()) {
                 frameCount++;
                 if(frameCount%frameSkip==0) {
                     if(NeedsReplayHighlight()) ProcessHighLights();
-                    Redraw();
-                    dxControl2.Scene.Render3DEnvironment();
+                    DrawReplayFrame();
                     Thread.Sleep(TRate);
                 }
                 Application.DoEvents();
                 if(!m_runUndo) break;
             }
+            bool restoreTemporary=AltHighlight;
             ProcessHighLights();
-            // Catch-up render if the last iteration was skipped
-            if(frameCount%frameSkip!=0) {
-                Redraw();
-                dxControl2.Scene.Render3DEnvironment();
-            }
+            if(frameCount%frameSkip!=0) DrawReplayFrame();
+            else if(restoreTemporary) dxControl2.SetSceneChanged();
         }
 
         private void stopToolStripMenuItem_Click(object sender,EventArgs e) {

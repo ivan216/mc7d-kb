@@ -44,6 +44,14 @@ namespace _3dedit
                 enabled ? GripAxisMask : null, GripLayerNum);
         }
 
+        private void RefreshFilterSelection()
+        {
+            // Disabled filters cannot change a held grip. Still dismiss a temporary mouse highlight.
+            if (cb_HighlightByColors.CheckState == CheckState.Unchecked && !AltHighlight) return;
+            ProcessHighLights();
+            Redraw();
+        }
+
         public void ProcessClick(MouseEventArgs e){
             dxControl2.ProcessPick(e,ETarget.TargetObject,new OnAction(mkPickObject));
         }
@@ -142,8 +150,7 @@ namespace _3dedit
 
             m_setgeom = false;
 
-            ProcessHighLights();
-            Redraw();
+            RefreshFilterSelection();
         }
 
         private void cb_GripAxis_CheckStateChanged(object sender, EventArgs e)
@@ -154,8 +161,7 @@ namespace _3dedit
             for (int i = 0; i < 7; i++)
                 GripAxisMask[i + 1] = (boxes[i].CheckState == CheckState.Checked) ? 1
                                     : (boxes[i].CheckState == CheckState.Unchecked) ? -1 : 0;
-            ProcessHighLights();
-            Redraw();
+            RefreshFilterSelection();
         }
 
         private void nud_GripLayer_ValueChanged(object sender, EventArgs e)
@@ -165,8 +171,7 @@ namespace _3dedit
                                                          nud_GripLayer5, nud_GripLayer6, nud_GripLayer7 };
             for (int i = 0; i < 7; i++)
                 GripLayerNum[i + 1] = (int)nuds[i].Value;
-            ProcessHighLights();
-            Redraw();
+            RefreshFilterSelection();
         }
 
         private void cb_Show1C_CheckedChanged(object sender,EventArgs e) {
@@ -176,8 +181,7 @@ namespace _3dedit
                 for(int i=1; i<=7; i++) {
                     NColMask[i] = (st[i-1] == CheckState.Checked) ? 1 : (st[i-1] == CheckState.Unchecked) ? -1 : 0;
                 }
-                ProcessHighLights();
-                Redraw();
+                RefreshFilterSelection();
             }
         }
 
@@ -253,8 +257,7 @@ namespace _3dedit
 
         void ChipOrbit_CheckStateChanged(object sender,EventArgs e) {
             if(m_setgeom) return;
-            ProcessHighLights();
-            Redraw();
+            RefreshFilterSelection();
         }
 
         Dictionary<int,int> GetOrbitFilterMask() {
