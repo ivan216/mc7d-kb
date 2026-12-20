@@ -1,3 +1,5 @@
+using System.Collections;
+
 namespace _3dedit {
 
     public partial class Cube7D {
@@ -88,11 +90,18 @@ namespace _3dedit {
                 return;
             }
 
-            // Each outer layer also moves the adjacent face in the padded grid.
-            int outerBit=1<<(N-1);
-            int layers=(m0&1)+(m0<<1)+((m0&outerBit)<<2);
+            int layers=PaddedLayers(m0);
             int grip=Pow(N2,f0), dx=Pow(N2,f1), dy=Pow(N2,f2);
+            RotateLayers(grip,dx,dy,layers,null);
+            RememberColorTwist(grip,dx,dy,layers);
+        }
 
+        int PaddedLayers(int layers) {
+            // Stickers outside the two outer layers move with those layers.
+            return (layers & 1) + (layers << 1) + ((layers & (1 << (N - 1))) << 2);
+        }
+
+        void RotateLayers(int grip,int dx,int dy,int layers,BitArray colors) {
             // An origin has grip digit = layer and both rotation digits = 0 in base N2.
             // The four loops vary the digits between and outside these three fixed axes.
             int low=System.Math.Min(grip,System.Math.Min(dx,dy));
@@ -103,8 +112,10 @@ namespace _3dedit {
                 for(int a=layer*grip;a<NC;a+=high*N2)
                     for(int b=a;b<a+high;b+=mid*N2)
                         for(int c=b;c<b+mid;c+=low*N2)
-                            for(int origin=c;origin<c+low;origin++)
-                                RotatePlane(Cube,origin,dx,dy,N2);
+                            for(int origin=c;origin<c+low;origin++) {
+                                if(colors==null) RotatePlane(Cube,origin,dx,dy,N2);
+                                else RotateColorPlane(Cube,origin,dx,dy,N2,colors);
+                            }
             }
         }
 
@@ -123,6 +134,24 @@ namespace _3dedit {
                     cube[c]=cube[b];
                     cube[b]=cube[a];
                     cube[a]=tmp;
+                }
+            }
+        }
+
+        // Same cycles as RotatePlane, kept separate to leave the byte loop branch-free.
+        static void RotateColorPlane(byte[] cube,int origin,int dx,int dy,int size,BitArray colors) {
+            int last=size-1;
+            for(int x=0;x<size/2;x++) {
+                int a=origin+x*dx;
+                int b=origin+last*dx+x*dy;
+                int c=origin+(last-x)*dx+last*dy;
+                int d=origin+(last-x)*dy;
+                for(int y=0;y<(size+1)/2;y++,a+=dy,b-=dx,c-=dy,d+=dx) {
+                    // A cycle contains either four stickers or four empty cells.
+                    if(cube[a]==0) continue;
+                    bool p=colors[a], q=colors[b], r=colors[c], s=colors[d];
+                    if((p==q) & (r==s) & (p==r)) continue;
+                    colors[a]=s; colors[b]=p; colors[c]=q; colors[d]=r;
                 }
             }
         }

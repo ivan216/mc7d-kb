@@ -81,6 +81,7 @@ namespace _3dedit {
             HighLighted=new BitArray(NC);
             _stickerMask=null;
             _filteredMask=null;
+            _colorMask=null;
             OrbitSig=new ushort[NC];
             OrbitKind=D<=N/2 ? new byte[NC] : null;
             _cachedOrbitKeys=null;

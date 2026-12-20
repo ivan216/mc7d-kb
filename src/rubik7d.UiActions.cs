@@ -147,6 +147,7 @@ namespace _3dedit
 
         private void recalculateToolStripMenuItem_Click(object sender,EventArgs e) {
             Cube.Recalculate();
+            ProcessHighLights();
             Redraw();
         }
 

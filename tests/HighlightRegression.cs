@@ -82,18 +82,58 @@ class HighlightRegression {
     }
 
     void Check() {
-        foreach (bool byPiece in new bool[] { false, true }) {
-            // Simulate temporary mouse highlighting replacing the renderer's contents.
-            rendered.SetAll(byPiece);
-            cube.UpdateHighlights(colors, byPiece, cubies, orbits.Count == 0 ? null : orbits, axes, layers);
-            if (rendered != cube.HighLighted) throw new Exception("Lost renderer reference");
-            for (int i = 0; i < cells.Length; i++) {
-                bool expected = cells[i] != 0 && MatchesOrbit(i) && MatchesGrip(i) && MatchesColors(i, byPiece);
-                if (rendered[i] != expected)
-                    throw new Exception(string.Format("{0}^{1}, check {2}, piece={3}, cell {4}", cube.N, cube.D, checks, byPiece, i));
-            }
-            checks++;
+        Check(false);
+        Check(true);
+    }
+
+    void Check(bool byPiece) {
+        // Simulate temporary mouse highlighting replacing the renderer's contents.
+        rendered.SetAll(byPiece);
+        cube.UpdateHighlights(colors, byPiece, cubies, orbits.Count == 0 ? null : orbits, axes, layers);
+        if (rendered != cube.HighLighted) throw new Exception("Lost renderer reference");
+        for (int i = 0; i < cells.Length; i++) {
+            bool expected = cells[i] != 0 && MatchesOrbit(i) && MatchesGrip(i) && MatchesColors(i, byPiece);
+            if (rendered[i] != expected)
+                throw new Exception(string.Format("{0}^{1}, check {2}, piece={3}, cell {4}", cube.N, cube.D, checks, byPiece, i));
         }
+        checks++;
+    }
+
+    void CheckColorCache(bool byPiece) {
+        colors[1] = 1;
+        colors[2] = -1;
+        axes[1] = layers[1] = 1;
+        Check(byPiece);
+        cube.MakeTwist(2, 0, 1, 1);
+        Check(byPiece);
+        axes[1] = 0;
+        Check(byPiece); // Restoring hidden positions must not lose their color matches.
+        cube.Grip(2, 1);
+        Check(byPiece);
+        cube.Grip(-1, 1);
+        cube.MakeTwist(0, 1, 2, 2);
+        Check(byPiece);
+        cube.MakeTwist(1, 2, 0, 3);
+        Check(byPiece);
+        cube.MakeTwist(1, 2, 0, (1 << cube.N) - 1);
+        Check(byPiece);
+        cube.MakeTwist(2, 1, 0, 1);
+        cube.MakeTwist(0, 2, 1, 1);
+        Check(byPiece); // No intermediate update during a macro or skipped frame.
+        cube.MakeTwist(2, 1, 0, 1);
+        colors[1] = 0; // Change the filter with a twist still pending.
+        Check(byPiece);
+        cube.Twist(3, 1, 2, 1);
+        Check(byPiece);
+        if (!cube.Undo()) throw new Exception("Undo failed");
+        Check(byPiece);
+        if (!cube.Redo()) throw new Exception("Redo failed");
+        Check(byPiece);
+        // Recalculate drops the unrecorded MakeTwists, keeping only the last Twist.
+        typeof(Cube7D).GetMethod("Recalculate", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(cube, null);
+        Check(byPiece);
+        colors[2] = 0;
+        Check(byPiece);
     }
 
     // Decode each position independently of the recursive initializer. The sign
@@ -215,6 +255,8 @@ class HighlightRegression {
         cube.LayerOverrides.Clear();
         orbits.Clear();
         cubies[2] = colors[8] = 0;
+        CheckColorCache(false);
+        CheckColorCache(true);
         for (int a = 1; a <= d; a++) {
             axes[a] = 1;
             layers[a] = -1;

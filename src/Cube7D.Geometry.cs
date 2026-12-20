@@ -104,6 +104,7 @@ namespace _3dedit {
         }
 
         void InitCube() {
+            _colorMaskValid=false; // Includes scramble and history recalculation.
             // Three bits per tier: up to seven axes can contribute without a carry.
             int[] tierBits=new int[N+1];
             for(int p=1;p<=N;p++) tierBits[p]=1 << (3*Math.Min(p-1,N-p));

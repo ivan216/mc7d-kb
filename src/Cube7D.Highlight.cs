@@ -5,8 +5,8 @@ using System.Collections.Generic;
 namespace _3dedit {
 
     public partial class Cube7D {
-        // Only the last filtered set is cached. The renderer owns a reference to
-        // HighLighted, which can also be overwritten by a temporary mouse highlight.
+        // Keep both caches independent of the renderer's HighLighted array,
+        // which can also be overwritten by a temporary mouse highlight.
         BitArray _filteredMask;
         int _cachedCounts;
         Dictionary<int,int> _cachedOrbits;
@@ -14,6 +14,10 @@ namespace _3dedit {
         readonly int[] _allowedLayers = new int[7];
         bool[] _allowedOrbits;
         readonly int[] _stickerOffsets = new int[7];
+        BitArray _colorMask;
+        bool _colorMaskValid, _cachedByPiece;
+        int _cachedIncluded, _cachedExcluded;
+        int _pendingLayers, _pendingGrip, _pendingDx, _pendingDy;
 
         // Only bits 1..D are meaningful. Ignore absent dimensions before deciding
         // whether a filter has inclusions or only exclusions.
@@ -31,27 +35,59 @@ namespace _3dedit {
             included &= validColors;
             excluded &= validColors;
 
-            // With exclusions alone, start with the candidate positions and remove matches.
-            // With inclusions, build the color matches first and then intersect with positions.
             HighLighted.SetAll(false);
-            bool light = included != 0;
-            if (!light) {
+            if ((included | excluded) == 0) {
+                _colorMaskValid = false;
                 HighLighted.Or(positions ?? AllStickers());
-                if (excluded == 0) return;
+                return;
             }
 
-            if (byPiece) {
-                HighlightPieces(D - 1, 0, NC / N2, 0, included, excluded, light);
-            } else {
-                HighlightStickers(light ? included : excluded, light);
+            UpdateColorMask(included, excluded, byPiece);
+            HighLighted.Or(_colorMask);
+            if (positions != null) HighLighted.And(positions);
+        }
+
+        void UpdateColorMask(int included, int excluded, bool byPiece) {
+            if (!_colorMaskValid || _cachedByPiece != byPiece ||
+                _cachedIncluded != included || _cachedExcluded != excluded) {
+                if (_colorMask == null) _colorMask = new BitArray(NC);
+                else _colorMask.SetAll(false);
+                // With exclusions alone, start from all stickers, not the current grip.
+                bool light = included != 0;
+                if (!light) _colorMask.Or(AllStickers());
+                if (byPiece) HighlightPieces(D - 1, 0, NC / N2, 0, included, excluded, light);
+                else HighlightStickers(light ? included : excluded, light);
+                _cachedIncluded = included;
+                _cachedExcluded = excluded;
+                _cachedByPiece = byPiece;
+                _colorMaskValid = true;
+            } else if (_pendingLayers != 0) {
+                RotateLayers(_pendingGrip, _pendingDx, _pendingDy, _pendingLayers, _colorMask);
             }
-            if (light && positions != null) HighLighted.And(positions);
+            _pendingLayers = 0;
+        }
+
+        // Defer one small twist. For macros, skipped frames or wide moves it's
+        // cheaper to rebuild once at the next display than to move every bit.
+        void RememberColorTwist(int grip, int dx, int dy, int layers) {
+            if (!_colorMaskValid) return;
+            int count = 0;
+            for (int bits = layers; bits != 0; bits &= bits - 1) count++;
+            // An outer layer counts twice (its adjacent sticker plane moves too).
+            if (_pendingLayers != 0 || count > 3) {
+                _colorMaskValid = false;
+                return;
+            }
+            _pendingGrip = grip;
+            _pendingDx = dx;
+            _pendingDy = dy;
+            _pendingLayers = layers;
         }
 
         void HighlightStickers(int colors, bool light) {
             byte[] cells = Cube;
             for (int i = 0; i < cells.Length; i++)
-                if ((colors & (1 << cells[i])) != 0) HighLighted[i] = light;
+                if ((colors & (1 << cells[i])) != 0) _colorMask[i] = light;
         }
 
         static void SelectionBits(int[] mask, out int included, out int excluded) {
@@ -127,11 +163,6 @@ namespace _3dedit {
                 if (!_cachedOrbits.TryGetValue(entry.Key, out value) || value != entry.Value) return false;
             }
             return true;
-        }
-
-        int PaddedLayers(int layers) {
-            // Stickers outside the two outer layers move with those layers.
-            return (layers & 1) + (layers << 1) + ((layers & (1 << (N - 1))) << 2);
         }
 
         bool SetAllowedLayers(int[] axes, int[] layers) {
@@ -230,7 +261,7 @@ namespace _3dedit {
                 bool match = (present & required) == required && (present & forbidden) == 0;
                 if (match != light) continue;
                 for (int j = 0; j < n; j++)
-                    HighLighted[center + _stickerOffsets[j]] = light;
+                    _colorMask[center + _stickerOffsets[j]] = light;
             }
         }
     }
