@@ -66,69 +66,75 @@ namespace _3dedit {
                     z0-=dz/2; dz*=2;
                 }
 
-                Coord[u][0]=Coord[u][6]=Coord[u][12]=Coord[u][18]=(float)x0;
-                Coord[u][3]=Coord[u][9]=Coord[u][15]=Coord[u][21]=(float)(x0+dx);
-                Coord[u][1]=Coord[u][4]=Coord[u][13]=Coord[u][16]=(float)y0;
-                Coord[u][7]=Coord[u][10]=Coord[u][19]=Coord[u][22]=(float)(y0+dy);
-                Coord[u][2]=Coord[u][5]=Coord[u][8]=Coord[u][11]=(float)z0;
-                Coord[u][14]=Coord[u][17]=Coord[u][20]=Coord[u][23]=(float)(z0+dz);
+                float[] pos=Coord[u++];
+                pos[0]=pos[6]=pos[12]=pos[18]=(float)x0;
+                pos[3]=pos[9]=pos[15]=pos[21]=(float)(x0+dx);
+                pos[1]=pos[4]=pos[13]=pos[16]=(float)y0;
+                pos[7]=pos[10]=pos[19]=pos[22]=(float)(y0+dy);
+                pos[2]=pos[5]=pos[8]=pos[11]=(float)z0;
+                pos[14]=pos[17]=pos[20]=pos[23]=(float)(z0+dz);
 
                 if(f!=0) {
                     int k=(f-1)/2,dk=2*(f&1)-1;
                     for(int i=0;i<24;i+=3) {
-                        float x=Coord[u][i+k];
+                        float x=pos[i+k];
                         double cf=1+(dk*x+0.5)*FExt;
-                        Coord[u][i]*=(float)cf;
-                        Coord[u][i+1]*=(float)cf;
-                        Coord[u][i+2]*=(float)cf;
-                        Coord[u][i+k]=(float)(x+dk*(1+FSep));
+                        pos[i]*=(float)cf;
+                        pos[i+1]*=(float)cf;
+                        pos[i+2]*=(float)cf;
+                        pos[i+k]=(float)(x+dk*(1+FSep));
                     }
                 }
-                double xmin=Coord[u][0],xmax=Coord[u][0];
-                double ymin=Coord[u][1],ymax=Coord[u][1];
-                double zmin=Coord[u][2],zmax=Coord[u][2];
+                double xmin=pos[0],xmax=pos[0];
+                double ymin=pos[1],ymax=pos[1];
+                double zmin=pos[2],zmax=pos[2];
                 for(int i=3;i<24;i+=3) {
-                    xmin=Math.Min(xmin,Coord[u][i]);
-                    xmax=Math.Max(xmax,Coord[u][i]);
-                    ymin=Math.Min(ymin,Coord[u][i+1]);
-                    ymax=Math.Max(ymax,Coord[u][i+1]);
-                    zmin=Math.Min(zmin,Coord[u][i+2]);
-                    zmax=Math.Max(zmax,Coord[u][i+2]);
+                    if(pos[i]<xmin) xmin=pos[i];
+                    if(pos[i]>xmax) xmax=pos[i];
+                    if(pos[i+1]<ymin) ymin=pos[i+1];
+                    if(pos[i+1]>ymax) ymax=pos[i+1];
+                    if(pos[i+2]<zmin) zmin=pos[i+2];
+                    if(pos[i+2]>zmax) zmax=pos[i+2];
                 }
-                Coord[u][24]=(float)((xmax+xmin)/2);
-                Coord[u][25]=(float)((ymax+ymin)/2);
-                Coord[u][26]=(float)((zmax+zmin)/2);
-                Coord[u][27]=(float)(MyMath.pyth(zmax-zmin,ymax-ymin,xmax-xmin)/2);
-                u++;
+                pos[24]=(float)((xmax+xmin)/2);
+                pos[25]=(float)((ymax+ymin)/2);
+                pos[26]=(float)((zmax+zmin)/2);
+                pos[27]=(float)(MyMath.pyth(zmax-zmin,ymax-ymin,xmax-xmin)/2);
             }
         }
 
         void InitCube() {
-            for(int i=0;i<NC;i++) {
-                int a=i,b=0;
-                int nst=0;
-                int t1=0,t2=0,t3=0,t4=0;
-                for(int n=1;n<=D;n++) {
-                    int p=a%N2; a/=N2;
-                    if(p==0 || p==N2-1) {
-                        if(b==0) b=p==0 ? n : n+7;
-                        else b=-1;
-                        nst++;
-                    } else if(p==1 || p==N) nst++;
-                    else {
-                        int tier=(p-1<N-p) ? (p-1) : (N-p);
-                        if(tier==1) t1++;
-                        else if(tier==2) t2++;
-                        else if(tier==3) t3++;
-                        else if(tier==4) t4++;
-                    }
-                }
-                Cube[i]=(byte)(b<0 ? 0 : b);
-                OrbitSig[i]=(ushort)(nst|(t1<<3)|(t2<<6)|(t3<<9)|(t4<<12));
-                OrbitKind[i]=BuildOrbitKind(i,nst);
-            }
+            ClearPieceTracking();
+            _colorMaskValid=false; // Includes scramble and history recalculation.
+            // Three bits per tier: up to seven axes can contribute without a carry.
+            int[] tierBits=new int[N+1];
+            for(int p=1;p<=N;p++) tierBits[p]=1 << (3*Math.Min(p-1,N-p));
+            FillCube(D,0,0,0,tierBits);
+            if(OrbitKind!=null) InitOrbitKinds();
             HighLighted.SetAll(true);
-            _orbitKeysDirty = true;
+        }
+
+        // Visit the padded lattice in storage order, sharing the higher axes' totals.
+        // Color: 0 = no sticker axis yet, -1 = multiple (empty), positive = face.
+        int FillCube(int axis,int start,int color,int sig,int[] tierBits) {
+            if(axis>1) {
+                start=FillCube(axis-1,start,color==0 ? axis : -1,sig+1,tierBits);
+                for(int p=1;p<=N;p++)
+                    start=FillCube(axis-1,start,color,sig+tierBits[p],tierBits);
+                return FillCube(axis-1,start,color==0 ? axis+7 : -1,sig+1,tierBits);
+            }
+
+            // Write the innermost row without a recursive call per cell.
+            Cube[start]=(byte)(color==0 ? 1 : 0);
+            OrbitSig[start++]=(ushort)(sig+1);
+            byte face=(byte)Math.Max(color,0);
+            for(int p=1;p<=N;p++) {
+                Cube[start]=face;
+                OrbitSig[start++]=(ushort)(sig+tierBits[p]);
+            }
+            Cube[start]=(byte)(color==0 ? 8 : 0);
+            OrbitSig[start++]=(ushort)(sig+1);
+            return start;
         }
 
         void InitStkMap() {
@@ -180,7 +186,16 @@ namespace _3dedit {
                 }
                 int m=disp[D];
                 for(int i=0;i<D;i++) m+=disp[i]*buf[i];
-                StkMap[u++]=m;
+                // Blocks on the same display face differ only by a constant offset.
+                // Decode the first block in full, then just the first valid sticker of each.
+                int faceStart=a*NStk1;
+                if(u<faceStart+NStk0) {
+                    StkMap[u++]=m;
+                    continue;
+                }
+                int delta=m-StkMap[faceStart];
+                for(int i=0;i<NStk0;i++) StkMap[u++]=StkMap[faceStart+i]+delta;
+                p+=st0-1-p%st0; // Skip the rest of this padded block, including holes.
             }
         }
         public int GetStickers(out byte[] col,out int[] map,out float[][] coord,out BitArray hlight) {

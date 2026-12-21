@@ -17,10 +17,8 @@ namespace _3dedit {
         static bool[] revdir=new bool[] { false,true,false,true,false,true,false,true };
 
 
-        internal bool ReadLog(StreamReader sw) {
+        internal bool ReadLog(StreamReader sw,string line) {
             try {
-                string line;
-                line=sw.ReadLine();
                 string[] ss;
                 ss=line.Split(' ','\t');
 
@@ -92,7 +90,7 @@ namespace _3dedit {
                     if(qlast) break;
                 }
                 LSeq=p;
-            } catch {
+            } catch(IndexOutOfRangeException) {
                 return false;
             }
             return true;

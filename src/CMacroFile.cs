@@ -1,8 +1,6 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Collections;
 using System.IO;
-using System.Text;
 
 namespace _3dedit {
     class CMacro {
@@ -13,8 +11,12 @@ namespace _3dedit {
         internal int[] Code;
         internal double[] Vectors;
         internal int[] Orient;
+        internal static string NormalizeName(string name) {
+            return name.Replace(' ','_');
+        }
+
         internal CMacro(string name,int nstk,int[] stk,int lcode,int[] code,int from) {
-            Name=name.Replace(' ','_');
+            Name=NormalizeName(name);
             NStickers=nstk;
             Stickers=new int[nstk];
             Buffer.BlockCopy(stk,0,Stickers,0,nstk*4);
@@ -56,77 +58,87 @@ namespace _3dedit {
         internal void Delete(string name) {
             m_htbl.Remove(name);
         }
-        internal void Rename(string oldname,string newname) {
-            if(m_htbl.ContainsKey(newname)) return;
+        internal bool Rename(string oldname,string newname) {
+            newname=CMacro.NormalizeName(newname);
+            if(oldname==newname) return true;
+            if(m_htbl.ContainsKey(newname)) return false;
             CMacro m=(CMacro)m_htbl[oldname];
             m.Name=newname;
             m_htbl.Remove(oldname);
             m_htbl.Add(newname,m);
+            return true;
         }
+
         internal void SaveAs(string fn) {
+            AtomicFile.Write(fn,WriteMacros);
             FileName=fn;
-            Save();
         }
-        internal void Save() {
-            try {
-                StreamWriter sw=new StreamWriter(FileName);
-                sw.NewLine="\r\n";
-                sw.WriteLine("MC7D Macro File");
-                sw.WriteLine("{0} {1} {2}",Dim,Size,m_htbl.Count);
-                foreach(CMacro m in m_htbl.Values) {
-                    sw.WriteLine("{0} {1} {2}",m.Name,m.NStickers,m.LMacro);
-                    if(m.Vectors!=null) {
-                        string sv="#Dir";
-                        for(int i=0;i<9;i++) sv+=string.Format(" {0:F4}",m.Vectors[i]);
-                        for(int i=0;i<Dim;i++) sv+=string.Format(" {0}",m.Orient[i]);
-                        sw.WriteLine(sv);
-                    }
-                    for(int i=0;i<m.NStickers;i++) sw.Write("{0} ",m.Stickers[i]);
-                    sw.WriteLine();
-                    for(int j=0;j<m.LMacro;j++) {
-                        sw.Write("{0} ",m.Code[j]);
-                        if(j%16==15 || j==m.LMacro-1) sw.WriteLine();
-                    }
+
+        void WriteMacros(StreamWriter sw) {
+            sw.NewLine="\r\n";
+            sw.WriteLine("MC7D Macro File");
+            sw.WriteLine("{0} {1} {2}",Dim,Size,m_htbl.Count);
+            foreach(CMacro m in m_htbl.Values) {
+                sw.WriteLine("{0} {1} {2}",m.Name,m.NStickers,m.LMacro);
+                if(m.Vectors!=null) {
+                    string sv="#Dir";
+                    for(int i=0;i<9;i++) sv+=string.Format(" {0:F4}",m.Vectors[i]);
+                    for(int i=0;i<Dim;i++) sv+=string.Format(" {0}",m.Orient[i]);
+                    sw.WriteLine(sv);
                 }
-                sw.Close();
-            } catch { }
+                for(int i=0;i<m.NStickers;i++) sw.Write("{0} ",m.Stickers[i]);
+                sw.WriteLine();
+                for(int j=0;j<m.LMacro;j++) {
+                    sw.Write("{0} ",m.Code[j]);
+                    if(j%16==15 || j==m.LMacro-1) sw.WriteLine();
+                }
+            }
         }
+
+        static string ReadRequiredLine(StreamReader sr) {
+            string line=sr.ReadLine();
+            if(line==null) throw new InvalidDataException("Incomplete macro file.");
+            return line;
+        }
+
         internal CMacroFile(string fn){
-            try {
-                StreamReader sr=new StreamReader(fn);
-                string ln=sr.ReadLine();
-                if(ln!="MC7D Macro File") goto _1;
-                FileName=fn;
-                ln=sr.ReadLine();
+            using(StreamReader sr=new StreamReader(fn)) {
+                if(sr.ReadLine()!="MC7D Macro File")
+                    throw new InvalidDataException("Invalid MC7D macro file header.");
+                string ln=ReadRequiredLine(sr);
                 string[] ss=ln.Split(' ');
+                if(ss.Length<3) throw new InvalidDataException("Missing macro file dimensions or count.");
                 Dim=int.Parse(ss[0]);
                 Size=int.Parse(ss[1]);
                 int nm=int.Parse(ss[2]);
+                if(nm<0) throw new InvalidDataException("Invalid macro count.");
                 m_htbl=new Hashtable();
                 for(int i=0;i<nm;i++) {
-                    ln=sr.ReadLine();
-                    ss=ln.Split(' ');
-                    string name=ss[0];
-                    int nstk=int.Parse(ss[1]);
-                    int lm=int.Parse(ss[2]);
+                    ln=ReadRequiredLine(sr);
+                    // Older versions allowed spaces when renaming. Read both counts from the end.
+                    ss=ln.TrimEnd().Split(' ');
+                    if(ss.Length<3) throw new InvalidDataException("Invalid macro header.");
+                    string name=string.Join(" ",ss,0,ss.Length-2);
+                    int nstk=int.Parse(ss[ss.Length-2]);
+                    int lm=int.Parse(ss[ss.Length-1]);
                     int[] stk=new int[nstk];
                     int[] code=new int[lm];
                     double[] V=null;
                     int[] Or=null;
-                    ln=sr.ReadLine();
+                    ln=ReadRequiredLine(sr);
                     ss=ln.Split(' ');
                     if(ss[0]=="#Dir") {
                         V=new double[9];
                         for(int j=0;j<9;j++) V[j]=double.Parse(ss[j+1]);
                         Or=new int[7];
                         for(int j=0;j<Dim;j++) Or[j]=int.Parse(ss[j+10]);
-                        ln=sr.ReadLine();
+                        ln=ReadRequiredLine(sr);
                         ss=ln.Split(' ');
                     }
                     for(int j=0;j<nstk;j++) stk[j]=int.Parse(ss[j]);
                     int p=0;
                     while(p<lm) {
-                        ln=sr.ReadLine();
+                        ln=ReadRequiredLine(sr);
                         ss=ln.Split(' ');
                         for(int j=0;j<ss.Length;j++) {
                             if(p==lm) break;
@@ -136,17 +148,12 @@ namespace _3dedit {
                     CMacro mm=new CMacro(name,nstk,stk,lm,code,0);
                     mm.Vectors=V;
                     mm.Orient=Or;
-                    m_htbl.Add(name,mm);
+                    if(m_htbl.ContainsKey(mm.Name))
+                        throw new InvalidDataException("Duplicate macro name: "+mm.Name);
+                    m_htbl.Add(mm.Name,mm);
                 }
-                sr.Close();
-                return;
-            } catch { }
-            _1:
-            m_htbl=new Hashtable();
-            FileName=null;
-            Dim=4; Size=3;
-
+            }
+            FileName=fn;
         }
-
     }
 }

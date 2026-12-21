@@ -82,22 +82,7 @@ namespace _3dedit
             if(error != null && StructuredRecorder.IsRecording) {
                 MessageBox.Show(error);
             }
-            if(LRevStack>0) {
-                int r=RevStack[LRevStack-1,1];
-                if(r>=0) {
-                    int p=Cube.LPtr;
-                    if(p>=r) {
-                        using(StructuredRecorder.Suppress()) {
-                            Cube.ApplySeqReverse(RevStack[LRevStack-1,0],r);
-                        }
-                        if(cb_HighlightByColors.CheckState!=CheckState.Unchecked)
-                            Cube.FindStickersByMask(FaceMask,cb_HighlightByColors.CheckState==CheckState.Checked);
-                    }
-                }
-                LRevStack--;
-            }
-            RedrawClickStatus();
-            Redraw();
+            FinishExtraTurns(false);
         }
 
         private void commutatorToolStripMenuItem_Click(object sender,EventArgs e) {
@@ -106,22 +91,26 @@ namespace _3dedit
             if(error != null && StructuredRecorder.IsRecording) {
                 MessageBox.Show(error);
             }
+            FinishExtraTurns(true);
+        }
+
+        private void FinishExtraTurns(bool commutator) {
+            int before=Cube.NTwists;
             if(LRevStack>0) {
-                int r=RevStack[LRevStack-1,1];
-                if(r>=0) {
-                    int p=Cube.LPtr;
-                    if(p>=r) {
-                        using(StructuredRecorder.Suppress()) {
-                            Cube.ApplySeqReverse(RevStack[LRevStack-1,0],r);
-                            Cube.ApplySeqReverse(r,p);
-                        }
-                        ProcessHighLights();
+                int frame=--LRevStack;
+                int split=RevStack[frame,1], end=Cube.LPtr;
+                if(split>=0 && end>=split) {
+                    using(StructuredRecorder.Suppress()) {
+                        Cube.ApplySeqReverse(RevStack[frame,0],split);
+                        if(commutator) Cube.ApplySeqReverse(split,end);
                     }
+                    ProcessHighLights();
                 }
-                LRevStack--;
             }
             RedrawClickStatus();
             Redraw();
+            // Treat the entire F3/F4 command as one move for solved detection.
+            if(Cube.NTwists!=before) TestBuild();
         }
 
         private void ShowRevStack() {
@@ -142,13 +131,13 @@ namespace _3dedit
             }
             if(p<q) l+=Cube.GetNTwists(p,q).ToString();
 
-            ms_RevStack.Text = "RevStack: " + l;
-            ms_Twists.Text="  Twists: "+Cube.NTwists;
-            RefreshStatusScrollHost();
+            SetStatusText(ms_RevStack,"RevStack: " + l);
+            SetStatusText(ms_Twists,"  Twists: "+Cube.NTwists);
         }
 
         private void recalculateToolStripMenuItem_Click(object sender,EventArgs e) {
             Cube.Recalculate();
+            ProcessHighLights();
             Redraw();
         }
 
@@ -189,16 +178,21 @@ namespace _3dedit
                 KeybindsRef.PhysicalKeyDown = (key) => { var e = new KeyEventArgs(key); KeyDownEvt(null, e); };
                 KeybindsRef.PhysicalKeyUp = (key) => { var e = new KeyEventArgs(key); KeyUpEvt(null, e); };
                 KeybindsRef.ViewportFocusRequested = () => dxControl2.Focus();
-                KeybindsRef.Show(this);
-                KeybindsRef.FormClosed += (s, fce) => { _refMenuItem.Checked = false; };
-                _refMenuItem.Checked = true;
+                KeybindsRef.Disposed += (s, e) =>
+                {
+                    KeybindsRef = null;
+                    _refMenuItem.Checked = false;
+                };
             }
+
+            if (KeybindsRef.Visible)
+                KeybindsRef.Hide();
             else
             {
-                KeybindsRef.Close();
-                KeybindsRef = null;
-                _refMenuItem.Checked = false;
+                KeybindsRef.ConsumedModifiers = GetConsumedModifiers();
+                KeybindsRef.Show(this);
             }
+            _refMenuItem.Checked = KeybindsRef.Visible;
         }
 
         void UpdateKeybindMenu(object sender, EventArgs e)
@@ -213,7 +207,6 @@ namespace _3dedit
                 activeKeybind.DropDownItems.Add(menuItem);
             }
             this.CheckKeybindSet(sender, e);
-            RefreshStatusScrollHost();
         }
 
         void KeybindMenuItem_Click(object sender, EventArgs e)

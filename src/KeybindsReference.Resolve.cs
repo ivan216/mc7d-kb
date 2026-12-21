@@ -117,12 +117,9 @@ namespace _3dedit
 
             // Detect currently pressed modifiers so the description shows
             // Shift+Key / Ctrl+Key / Shift+Ctrl+Key bindings when appropriate.
-            bool ctrl  = (GetAsyncKeyState((int)Keys.ControlKey) & 0x8000) != 0
-                      || (GetAsyncKeyState((int)Keys.LControlKey) & 0x8000) != 0;
-            bool shift = (GetAsyncKeyState((int)Keys.ShiftKey) & 0x8000) != 0
-                      || (GetAsyncKeyState((int)Keys.LShiftKey) & 0x8000) != 0;
-            bool alt   = (GetAsyncKeyState((int)Keys.Menu) & 0x8000) != 0
-                      || (GetAsyncKeyState((int)Keys.LMenu) & 0x8000) != 0;
+            bool ctrl  = IsPressed(Keys.ControlKey) || IsPressed(Keys.LControlKey);
+            bool shift = IsPressed(Keys.ShiftKey) || IsPressed(Keys.LShiftKey);
+            bool alt   = IsPressed(Keys.Menu) || IsPressed(Keys.LMenu);
 
             // WinForms menu shortcuts (ProcessCmdKey) take priority over
             // keybindings (KeyDownEvt).  Check them first so the display
@@ -135,7 +132,8 @@ namespace _3dedit
 
             // Keybinding lookup with consumed-modifier awareness
             string keyName = NormaliseModKey(k.Code);
-            var action = _keybinds.GetActionWithFallback(keyName, ctrl, shift, alt, this.ConsumedModifiers);
+            var action = _keybinds.GetActionWithFallback(keyName, ctrl, shift, alt,
+                _inputActive ? ConsumedModifiers : Keys.None);
             if (action != null)
                 return textGetter(action);
 

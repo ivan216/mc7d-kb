@@ -23,6 +23,7 @@ namespace _3dedit {
         {
             int f0, m0;
             NormGrip(out f0, out m0);
+            if (f0 == -1) return false;
             if ((m0 & reverse(1)) == 0)
             {
                 f0 = -f0;

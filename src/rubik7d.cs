@@ -6,7 +6,6 @@ using System.Data;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.Threading;
 using System.Windows.Forms;
 using Microsoft.DirectX;
 using Microsoft.DirectX.Direct3D;
@@ -55,15 +54,13 @@ namespace _3dedit
             for(int i=0;i<15;i++) FaceMask[i]=0;
             for(int i=1;i<=7;i++) { GripAxisMask[i]=0; GripLayerNum[i]=1; }
 
-            m_orbChipMap=new Dictionary<int,CheckBox>();
             m_orbitMaskCache=new Dictionary<int,int>();
-            m_pendingOrbitChipStates=new Dictionary<int,CheckState>();
 
+            m_Timer=new System.Windows.Forms.Timer(components) { Interval=117 };
+            m_Timer.Tick+=delegate { UpdateTime(); };
             LoadSettings("MC7D_settings.txt");
             Macros=new CMacroFile(GetDim(),GetSize());
-            m_Timer=new System.Threading.Timer(this.UpdateTime,null,0,117);
 
-            // UpdateTime complains about access from another thread if we try this before creating m_timer???
             LoadKeybinds("MC7D_keybinds.txt");
             Keybinds.ActiveLayoutChanged += this.CheckKeybindSet;
             Keybinds.KeybindLayoutsChanged += this.UpdateKeybindMenu;
@@ -80,9 +77,10 @@ namespace _3dedit
             InitializeStatusScrollHost();
             InitializeMenuOverflow();
             InitializeSidePanelResize();
-            UpdateMenuOverflowLayout();
-            panel1.VisibleChanged += (s, me) => { UpdateMenuOverflowLayout(); RefreshStatusScrollHost(); };
-            panel2.SizeChanged += (s, me) => { UpdateMenuOverflowLayout(); RefreshStatusScrollHost(); };
+            // Docking resolves both window and sidebar changes into the available bar width.
+            panel2.SizeChanged += (s, me) => {
+                if (panel2.ClientSize.Width != _barWidth) RequestBarLayout();
+            };
 
             // Wire up macro hotkey execution
             Keybindings.ExecuteMacroById = ExecuteMacroByIdCmd;

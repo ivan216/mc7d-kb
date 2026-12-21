@@ -6,9 +6,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Data;
 using System.Windows.Forms;
-using System.Timers;
 using System.Reflection;
-using System.Threading;
 using System.Runtime.InteropServices;
 using Microsoft.DirectX;
 using Microsoft.DirectX.Direct3D;
@@ -24,27 +22,14 @@ namespace _3dedit
 		/// <summary> 
 		/// Required designer variable.
 		/// </summary>
-		private Thread	m_KeyBoardThread = null;
-		private ManualResetEvent	m_KeyBoardThreadStop = new ManualResetEvent(false);
 		private System.ComponentModel.Container components = null;
 
-		private EventHandler m_hidl;
-		private System.Timers.Timer m_timer = new System.Timers.Timer();
 		private S3DirectX m_DDeviceX = new S3DirectX();
 		ArrayList	m_DxObjects = new ArrayList();
 
 
 		public DXControl(){
-			// This call is required by the Windows.Forms Form Designer.
 			InitializeComponent();
-
-			// TODO: Add any initialization after the InitializeComponent call
-			m_hidl = new EventHandler(this.IdleHandlerFun);
-			Application.Idle += m_hidl;
-			m_timer.Elapsed += new ElapsedEventHandler(TimerEventProcessor);
-			m_timer.Interval = 200;
-			//			ForceInit();
-
 		}
 
 		/// <summary> 
@@ -54,10 +39,8 @@ namespace _3dedit
 		{
 			if( disposing )
 			{
-				if (m_KeyBoardThread != null) {
-					m_KeyBoardThreadStop.Set();
-					m_KeyBoardThread.Join(1000);
-				}
+				foreach(IDXObject obj in DXObjects) obj.CleanUp();
+				DXObjects.Clear();
 				if(components != null)
 				{
 					components.Dispose();
@@ -117,10 +100,9 @@ namespace _3dedit
 			if(m_DDeviceXInited)
 				m_DDeviceX.Resize = true;
 		}
-		private bool UpdateHandler() {
-			bool ret = false;
+		private void UpdateHandler() {
 			if(!m_DDeviceXInited)
-				return ret;
+				return;
 			lock(this) {
 				if	(	(m_DDeviceX.IsReady)
 					&&	(this.ParentForm.Visible)
@@ -135,39 +117,24 @@ namespace _3dedit
 					}
 				}
 			}
-			return ret;
 		}
 
-
-		public	bool ForceUpdate() {
+		public void ForceUpdate() {
 			SetSceneChanged();
-			return UpdateHandler();
+			UpdateHandler();
 		}
 
 		private void IdleHandlerFun(object source, EventArgs e) {
-			if(m_timer.Enabled)
-				return;
-			bool ret = UpdateHandler();
-			if(ret) {
-				m_timer.Start();
-			}
+			UpdateHandler();
+		}
+		protected override void OnHandleCreated(EventArgs e) {
+			base.OnHandleCreated(e);
+			Application.Idle += IdleHandlerFun;
 		}
 		protected override void OnHandleDestroyed(EventArgs e) {
-			Application.Idle -= m_hidl;
+			Application.Idle -= IdleHandlerFun;
 			base.OnHandleDestroyed(e);
 		}
-		private void TimerEventProcessor(object myObject,
-			ElapsedEventArgs myEventArgs) {
-			if(!m_timer.Enabled)
-				return;
-			((System.Timers.Timer)myObject).Stop();
-			Application.DoEvents();
-			bool ret = UpdateHandler();
-			if(ret)
-				m_timer.Start();
-		}
-
-
 
 		bool	m_DDeviceXInited = false;
 		public bool ForceInit() {
@@ -175,22 +142,9 @@ namespace _3dedit
 				if( !m_DDeviceX.InitDirect3D( this))
 					return false;
 				m_DDeviceX.Resize3DEnvironment();		
-				ThreadStart	_proc = new ThreadStart(this.KeyProc);
-				m_KeyBoardThread = new Thread(_proc);
-				m_KeyBoardThread.Start();
-
 				m_DDeviceXInited = true;
 			}
 			return true;
-		}
-
-		public	const	int KeyboardRate = 250;
-		void KeyProc() {
-			while (true) {
-//				m_DDeviceX.ProcessKeyboardEvt();
-				if (m_KeyBoardThreadStop.WaitOne(1000/KeyboardRate, false))
-					break;
-			}
 		}
 
 		public virtual void SetSceneChanged() {

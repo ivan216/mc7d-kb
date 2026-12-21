@@ -51,39 +51,59 @@ namespace _3dedit
 
         void Redraw() {
             ShowRevStack();
-            CubeView.Dispose();  // colors changed
             dxControl2.SetSceneChanged();
         }
 
         void TestBuild() {
-            if(qSolved) return;
-            if(Cube.LShuffle == 0) return;
-            if(!m_TRun) {
+            if(!qSolved && Cube.LShuffle!=0 && !m_Timer.Enabled) {
                 m_TStart=DateTime.Now.Ticks-Cube.CTime;
-                m_TRun=true;
+                m_Timer.Start();
             }
-            if(Cube.CheckCube()) {
-                m_TRun=false;
-                Cube.CTime=DateTime.Now.Ticks-m_TStart;
-                RedrawClickStatus();
-                MessageBox.Show(string.Format("You have solved {0}^{1} cube scrambled by {2} twists.\r\nCongratulations!",Cube.N,Cube.D,Cube.LShuffle));
-                qSolved=true;
-            }
+            CheckForSolve();
         }
+
+        void CheckForSolve() {
+            if(qSolved || Cube.LShuffle==0 || !Cube.CheckCube()) return;
+            qSolved=true;
+            // History navigation must not start the clock or change a paused solve time.
+            if(m_Timer.Enabled) {
+                Cube.CTime=DateTime.Now.Ticks-m_TStart;
+                m_Timer.Stop();
+            }
+            UpdateTime();
+            RedrawClickStatus();
+            MessageBox.Show(string.Format("You have solved {0}^{1} cube scrambled by {2} twists.\r\nCongratulations!",Cube.N,Cube.D,Cube.LShuffle));
+        }
+
+        void ReleaseCubeView() {
+            dxControl2.ClearMeshes();
+            if(CubeView!=null) CubeView.Dispose();
+            CubeView=null;
+        }
+
+        // Only the largest models need an explicit collection for x86 address space.
+        static bool IsLargePuzzle(int n,int d) { return d==7 && n>=7; }
+        bool HasLargePuzzle { get { return Cube!=null && IsLargePuzzle(Cube.N,Cube.D); } }
 
         void NewScene(){ NewScene(true); }
 
         void NewScene(bool rebuildOrbitChips){
-			dxControl2.ClearMeshes();
-            CubeView=null;
-            GC.Collect();
-            m_pendingOrbitChipStates.Clear();
-            Cube=new Cube7D();
-            Cube.Init(GetSize(),GetDim());
+            int n=GetSize(),d=GetDim();
+            bool reclaim=HasLargePuzzle;
+            if(Cube!=null && (Cube.N!=n || Cube.D!=d)) {
+                ReleaseCubeView();
+                Cube=null;
+                if(reclaim || IsLargePuzzle(n,d)) GC.Collect();
+                reclaim=false;
+            }
+            Cube7D next=new Cube7D();
+            next.Init(n,d,Cube);
+            Cube=next;
             BindCube(Cube);
+            SetPuzzlePath(null);
             qSolved=true;
 
-            if(rebuildOrbitChips) RebuildOrbitChips(false);
+            if(rebuildOrbitChips) UpdateOrbitChips();
 
             if(Macros==null || !Macros.CheckSize(GetDim(),GetSize())) {
                 Macros=new CMacroFile(GetDim(),GetSize());
@@ -96,12 +116,14 @@ namespace _3dedit
             ClearPendingStructuredMacroState();
             StructuredRecorder.Cancel();
 
-            m_TRun=false;
-            ShowCube();
+            ShowCube(reclaim);
             dxControl2.ParkCamera(true);
         }
 
-        void ShowCube() {
+        void ShowCube(bool reclaim=false) {
+            // New, scrambled and loaded puzzles wait for the next move.
+            m_Timer.Stop();
+            UpdateTime();
             if(CubeView==null) {
                 CubeView=new CubeObj();
                 dxControl2.AddMesh(CubeView);
@@ -113,7 +135,10 @@ namespace _3dedit
             BitArray hmask;
 
             int nstk=Cube.GetStickers(out col,out map,out coord,out hmask);
-            CubeView.SetCoords(col,map,coord,hmask,NColMask,nstk);
+            CubeView.SetCoords(col,map,coord,hmask,nstk);
+            // The old model is no longer referenced by the view. Reclaim it
+            // before building any new DirectX resources on this x86 process.
+            if(reclaim) GC.Collect();
             CubeView.MaskStickers = MaskStickers;
             UpdateGripAxisNUDs();
             ProcessHighLights();
@@ -190,7 +215,6 @@ namespace _3dedit
 
         private void mi_Reset_Click(object sender,EventArgs e) {
             NewScene(false);
-            RedrawClickStatus();
         }
 
         bool BlockStructuredRecordingUndoRedo() {
@@ -200,21 +224,19 @@ namespace _3dedit
         }
 
         private void mi_Undo_Click(object sender,EventArgs e) {
-            if(BlockStructuredRecordingUndoRedo()) return;
-            bool r=Cube.Undo();
-            if(r) {
-                if(AltHighlight) Redraw();
-                else { ProcessHighLights(); Redraw(); }
-            }
+            if(!BlockStructuredRecordingUndoRedo() && Cube.Undo()) AfterHistoryStep();
         }
 
         private void mi_Redo_Click(object sender,EventArgs e) {
-            if(BlockStructuredRecordingUndoRedo()) return;
-            bool r=Cube.Redo();
-            if(r) {
-                if(AltHighlight) Redraw();
-                else { ProcessHighLights(); Redraw(); }
-            }
+            if(!BlockStructuredRecordingUndoRedo() && Cube.Redo()) AfterHistoryStep();
+        }
+
+        private void AfterHistoryStep() {
+            ProcessHighLights();
+            Redraw();
+            // F3/F4 only check the final position but record each twist separately.
+            // Undo or redo may be the first time we check a solved intermediate position.
+            CheckForSolve();
         }
 
         private void mi_FullScramble_Click(object sender,EventArgs e) {
@@ -242,83 +264,62 @@ namespace _3dedit
         }
 
         void Scramble(int N) {
-            if(Cube!=null) Cube.partialTwist3c.Reset();
             StructuredRecorder.Cancel();
-            dxControl2.ClearMeshes();
-            CubeView=null;
-            GC.Collect();
             Cube.Scramble(N);
+            SetPuzzlePath(null);
             NClicks=0; ClickQual=true;
+            LRevStack=0;
             RecordingMacroStatus=OldRecMacroStatus=REC_MACRO_NONE;
+            ClearPendingStructuredMacroState();
             qSolved=false;
-            m_TRun=false;
             ShowCube();
         }
 
+        private bool NeedsReplayHighlight() {
+            if(Cube == null) return false;
+            if(Cube.IsTrackingPiece) return true;
+            return cb_HighlightByColors.CheckState != CheckState.Unchecked
+                && (HasSelection(FaceMask, 1, Cube.D)
+                    || HasSelection(FaceMask, 8, 7 + Cube.D)
+                    || HasSelection(NColMask, 1, Cube.D)
+                    || GetOrbitFilterMask() != null
+                    || HasSelection(GripAxisMask, 1, Cube.D)
+                    || Cube.Gripped[0] != -1);
+        }
+
         private void mi_FullUndo_Click(object sender,EventArgs e) {
-            if(BlockStructuredRecordingUndoRedo()) return;
-            m_runUndo=true;
-            int frameSkip=Math.Max(1,(int)nudUndoFrameSkip.Value);
-            int frameCount=0;
-            while(Cube.Undo()) {
-                bool needHL = cb_HighlightByColors.CheckState != CheckState.Unchecked
-                    && (HasSelection(FaceMask, 1, 14)
-                        || HasSelection(NColMask, 1, 7)
-                        || GetOrbitFilterMask() != null
-                        || HasSelection(GripAxisMask, 1, 7)
-                        || (Cube != null && Cube.Gripped[0] != -1));
-                frameCount++;
-                if(frameCount%frameSkip==0) {
-                    if(needHL) ProcessHighLights();
-                    Redraw();
-                    dxControl2.Scene.Render3DEnvironment();
-                    Thread.Sleep(TRate);
-                }
-                Application.DoEvents();
-                if(!m_runUndo) break;
-            }
-            // Catch-up render if the last iteration was skipped
-            if(frameCount%frameSkip!=0) {
-                ShowRevStack();
-                ProcessHighLights();
-                CubeView.Dispose();
-                dxControl2.SetSceneChanged();
-                dxControl2.Scene.Render3DEnvironment();
-            }
-            ProcessHighLights();
+            RunReplay(undo:true);
         }
 
         private void mi_FullRedo_Click(object sender,EventArgs e) {
+            RunReplay(undo:false);
+        }
+
+        private void DrawReplayFrame() {
+            ShowRevStack();
+            // Use the idle renderer's dirty flag handling, so a presented frame isn't drawn twice.
+            dxControl2.ForceUpdate();
+        }
+
+        private void RunReplay(bool undo) {
             if(BlockStructuredRecordingUndoRedo()) return;
             m_runUndo=true;
             int frameSkip=Math.Max(1,(int)nudUndoFrameSkip.Value);
             int frameCount=0;
-            while(Cube.Redo()) {
-                bool needHL = cb_HighlightByColors.CheckState != CheckState.Unchecked
-                    && (HasSelection(FaceMask, 1, 14)
-                        || HasSelection(NColMask, 1, 7)
-                        || GetOrbitFilterMask() != null
-                        || HasSelection(GripAxisMask, 1, 7)
-                        || (Cube != null && Cube.Gripped[0] != -1));
+            while(undo ? Cube.Undo() : Cube.Redo()) {
                 frameCount++;
                 if(frameCount%frameSkip==0) {
-                    if(needHL) ProcessHighLights();
-                    Redraw();
-                    dxControl2.Scene.Render3DEnvironment();
+                    if(NeedsReplayHighlight()) ProcessHighLights();
+                    DrawReplayFrame();
                     Thread.Sleep(TRate);
                 }
                 Application.DoEvents();
                 if(!m_runUndo) break;
             }
-            // Catch-up render if the last iteration was skipped
-            if(frameCount%frameSkip!=0) {
-                ShowRevStack();
-                ProcessHighLights();
-                CubeView.Dispose();
-                dxControl2.SetSceneChanged();
-                dxControl2.Scene.Render3DEnvironment();
-            }
             ProcessHighLights();
+            if(frameCount%frameSkip!=0) DrawReplayFrame();
+            // Only the position where replay ends or is stopped counts, regardless of frame skip.
+            if(frameCount>0) CheckForSolve();
         }
 
         private void stopToolStripMenuItem_Click(object sender,EventArgs e) {

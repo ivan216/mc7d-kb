@@ -142,43 +142,58 @@ namespace _3dedit
         }
 
         private void RenameMacro(object sender,EventArgs e) {
-            TextDialog edt=new TextDialog("Enter New Macro Name");
-            edt.Value=m_macroName;
-            DialogResult res=edt.ShowDialog(this);
-            if(res==DialogResult.OK) {
-                Macros.Rename(m_macroName,edt.Value);
+            using(TextDialog edt=new TextDialog("Enter New Macro Name")) {
+                edt.Value=m_macroName;
+                if(edt.ShowDialog(this)!=DialogResult.OK) return;
+                if(!Macros.Rename(m_macroName,edt.Value)) {
+                    MessageBox.Show("A macro with that name already exists.");
+                    return;
+                }
                 InitMacroList();
             }
         }
 
         private void saveMacroFileToolStripMenuItem_Click(object sender,EventArgs e) {
             if(Macros.FileName==null) saveMacroFileAsToolStripMenuItem_Click(sender,e);
-            Macros.Save();
+            else SaveMacroFile(Macros.FileName);
         }
 
         private void loadMacroFileToolStripMenuItem_Click(object sender,EventArgs e) {
-            OpenFileDialog sf=new OpenFileDialog();
-            sf.DefaultExt=".dat";
-            sf.Filter="MC7D Macro file (*.dat)|*.dat";
-            sf.RestoreDirectory=true;
-            if(sf.ShowDialog()==DialogResult.OK) {
-                CMacroFile mf=new CMacroFile(sf.FileName);
-                if(!mf.CheckSize(GetDim(),GetSize())) {
-                    MessageBox.Show("Wrong cube size");
-                    return;
+            using(OpenFileDialog sf=new OpenFileDialog()) {
+                sf.DefaultExt=".dat";
+                sf.Filter="MC7D Macro file (*.dat)|*.dat";
+                sf.RestoreDirectory=true;
+                if(sf.ShowDialog(this)!=DialogResult.OK) return;
+                try {
+                    CMacroFile mf=new CMacroFile(sf.FileName);
+                    if(!mf.CheckSize(GetDim(),GetSize())) {
+                        MessageBox.Show("Wrong cube size");
+                        return;
+                    }
+                    Macros=mf;
+                    InitMacroList();
+                } catch(Exception ex) {
+                    MessageBox.Show("Cannot open macro file "+sf.FileName+"\r\n\r\n"+ex.Message,"MC7D",
+                        MessageBoxButtons.OK,MessageBoxIcon.Error);
                 }
-                Macros=mf;
-                InitMacroList();
             }
         }
 
         private void saveMacroFileAsToolStripMenuItem_Click(object sender,EventArgs e) {
-            SaveFileDialog sf=new SaveFileDialog();
-            sf.DefaultExt=".dat";
-            sf.Filter="MC7D Macro file (*.dat)|*.dat";
-            sf.RestoreDirectory=true;
-            if(sf.ShowDialog()==DialogResult.OK) {
-                Macros.SaveAs(sf.FileName);
+            using(SaveFileDialog sf=new SaveFileDialog()) {
+                sf.DefaultExt=".dat";
+                sf.Filter="MC7D Macro file (*.dat)|*.dat";
+                sf.RestoreDirectory=true;
+                if(sf.ShowDialog(this)==DialogResult.OK) SaveMacroFile(sf.FileName);
+            }
+        }
+
+        void SaveMacroFile(string path) {
+            try {
+                Macros.SaveAs(path);
+            } catch(Exception ex) {
+                MessageBox.Show("Cannot save macro file "+path+"\r\n\r\n"+ex.Message,"MC7D",
+                    MessageBoxButtons.OK,MessageBoxIcon.Error);
             }
         }
 

@@ -59,11 +59,7 @@ namespace _3dedit
 
             var action = ResolveKeybindAction(keyCode);
 
-            if (action == null)
-            {
-                RefreshKeybindsReferenceDisplay();
-                return;
-            }
+            if (action == null) return;
 
             _activeKeyActions[keyCode] = action;
 
@@ -77,7 +73,7 @@ namespace _3dedit
                 FaceFrom = 0;
                 ClickQual = true;
             }
-            PostKeybindAction(redraw, didTwist);
+            PostKeybindAction(action, redraw, didTwist);
 
             RefreshKeybindsReferenceDisplay();
         }
@@ -86,17 +82,13 @@ namespace _3dedit
         {
             Keys keyCode = e.KeyCode;
 
-            if (!_activeKeyActions.TryGetValue(keyCode, out var action))
-            {
-                RefreshKeybindsReferenceDisplay();
-                return;
-            }
+            if (!_activeKeyActions.TryGetValue(keyCode, out var action)) return;
 
             _activeKeyActions.Remove(keyCode);
 
             bool redraw = false, didTwist = false;
             action.OnKeyUp(ref Cube, ref redraw, ref didTwist);
-            PostKeybindAction(redraw, didTwist);
+            PostKeybindAction(action, redraw, didTwist);
 
             RefreshKeybindsReferenceDisplay();
         }
@@ -121,7 +113,7 @@ namespace _3dedit
         /// <summary>Convenience: sync ConsumedModifiers to the keyboard ref and redraw.</summary>
         private void RefreshKeybindsReferenceDisplay()
         {
-            if (KeybindsRef != null && !KeybindsRef.IsDisposed)
+            if (KeybindsRef != null && !KeybindsRef.IsDisposed && KeybindsRef.Visible)
             {
                 KeybindsRef.ConsumedModifiers = GetConsumedModifiers();
                 KeybindsRef.RefreshDisplay();
@@ -134,42 +126,53 @@ namespace _3dedit
         /// </summary>
         private void ReleaseAllKeyboardState()
         {
-            // Release all tracked key actions (layers, grips, etc.)
-            foreach (var kvp in _activeKeyActions)
+            // Some actions twist on key-up. Dispatch them all, then draw the final state once.
+            bool refresh = false, anyTwist = false;
+            foreach (var action in _activeKeyActions.Values)
             {
                 bool redraw = false, didTwist = false;
-                kvp.Value.OnKeyUp(ref Cube, ref redraw, ref didTwist);
-                if (redraw)
-                {
-                    ProcessHighLights();
-                    Redraw();
-                }
+                action.OnKeyUp(ref Cube, ref redraw, ref didTwist);
+                anyTwist |= didTwist;
+                if (redraw && NeedsKeyRedraw(action, didTwist)) refresh = true;
             }
-            _activeKeyActions.Clear();
+            if (_activeKeyActions.Count != 0)
+            {
+                _activeKeyActions.Clear();
+                RefreshKeybindsReferenceDisplay();
+            }
 
             // Release Cube grip if any
             if (Cube != null && Cube.Gripped[0] != -1)
             {
                 Cube.Grip(-1, 1);
+                refresh = true;
+            }
+            if (refresh)
+            {
                 ProcessHighLights();
                 Redraw();
             }
+            if (anyTwist) TestBuild();
         }
 
-        private void PostKeybindAction(bool redraw, bool didTwist)
+        private bool NeedsKeyRedraw(Keybindings.IAction action, bool didTwist)
         {
+            if (didTwist) return true;
+            if (action is Keybindings.Layer) return Cube.Gripped[0] != -1;
+            // An incomplete or cancelled Twist3c only changes the click indicator.
+            return !(action is Keybindings.Twist3c);
+        }
 
-            if (redraw)
+        private void PostKeybindAction(Keybindings.IAction action, bool redraw, bool didTwist)
+        {
+            if (redraw && NeedsKeyRedraw(action, didTwist))
             {
                 ProcessHighLights();
                 Redraw();
-                RedrawClickStatus();  // Update status bar for Twist3c progress
             }
+            if (redraw && !(action is Keybindings.Layer)) RedrawClickStatus();
 
-            if (didTwist)
-            {
-                TestBuild();
-            }
+            if (didTwist) TestBuild();
         }
 
         private void dxControl2_Leave(object sender, EventArgs e) {
@@ -237,12 +240,12 @@ namespace _3dedit
             RedrawClickStatus();
 
             string active = Keybinds.activeKeybindsName;
-            activeKeybind.Text = $"Keybinds: {active}";
+            SetStatusText(activeKeybind,$"Keybinds: {active}");
             foreach (ToolStripMenuItem item in activeKeybind.DropDownItems)
             {
-                item.Checked = item.Name == active;
+                item.Checked = item.Text == active;
             }
-            RefreshStatusScrollHost();
+            RefreshKeybindsReferenceDisplay();
         }
 
         // Intercept mouse wheel on TrackBar/NumericUpDown when not focused
@@ -285,12 +288,9 @@ namespace _3dedit
 
                 if (m.Msg == WM_KEYDOWN || m.Msg == WM_KEYUP || m.Msg == WM_SYSKEYDOWN || m.Msg == WM_SYSKEYUP)
                 {
-                    var r = _form.KeybindsRef;
-                    if (r != null && !r.IsDisposed)
-                    {
-                        r.ConsumedModifiers = _form.GetConsumedModifiers();
-                        r.RefreshDisplay();
-                    }
+                    // Even unbound keys and controls that keep their own input need a repaint.
+                    // The action handlers sync consumed modifiers after dispatch.
+                    _form.KeybindsRef?.RefreshDisplay();
 
                     Control control = Control.FromChildHandle(m.HWnd);
                     if (control == null || control.FindForm() != _form)

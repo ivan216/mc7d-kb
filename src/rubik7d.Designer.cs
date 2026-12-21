@@ -182,7 +182,7 @@ namespace _3dedit
         private ToolStripSeparator toolStripSeparator2;
         private ToolStripMenuItem editKeybinds;
         private ToolStripMenuItem mi_PuzzleSize2;
-        private System.ComponentModel.IContainer components;
+        private System.ComponentModel.IContainer components = new System.ComponentModel.Container();
 		/// <summary>
 		/// Clean up any resources being used.
 		/// </summary>
@@ -882,7 +882,6 @@ namespace _3dedit
             this.cb_HighlightByColors.Text = "Enable highlighting";
             this.cb_HighlightByColors.ThreeState = true;
             this.cb_HighlightByColors.UseVisualStyleBackColor = true;
-            this.cb_HighlightByColors.CheckedChanged += new System.EventHandler(this.cb_HighlightByColors_CheckedChanged);
             this.cb_HighlightByColors.CheckStateChanged += new System.EventHandler(this.cb_HighlightByColors_CheckedChanged);
             //
             // cb_MaskStickers

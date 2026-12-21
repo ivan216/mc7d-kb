@@ -9,67 +9,92 @@ namespace _3dedit
         string m_FileName=null;
         bool SettingsSaved=false;
 
-        private void mi_Open_Click(object sender,EventArgs e) {
-            OpenFileDialog sf=new OpenFileDialog();
-            sf.DefaultExt=".log";
-            sf.Filter="MC7D Log file (*.log)|*.log";
-            sf.RestoreDirectory=true;
-            if(sf.ShowDialog()==DialogResult.OK) {
-                if(Cube!=null) Cube.partialTwist3c.Reset();
-                // Exit macro sticker selection when loading a different puzzle
-                RecordingMacroStatus=OldRecMacroStatus=REC_MACRO_NONE;
-                ClearPendingStructuredMacroState();
-                StructuredRecorder.Cancel();
-                m_pendingOrbitChipStates.Clear();
-                m_FileName=sf.FileName;
-                Text=m_FileName+" - MC7D";
-                Cube.Load(m_FileName);
-                RebuildOrbitChips(false);
-                ShowCube();
-                dxControl2.ParkCamera(true);
-                NClicks=0; ClickQual=true;
-                LRevStack=0;
-                qSolved=Cube.CheckCube();
-                SetDim(Cube.D);
-                SetSize(Cube.N);
+        void SetPuzzlePath(string path) {
+            m_FileName=path;
+            Text=path==null ? "MC7D" : path+" - MC7D";
+        }
 
-                // Clear macros if they don't match the loaded puzzle
-                if(Macros==null || !Macros.CheckSize(GetDim(),GetSize())) {
-                    Macros=new CMacroFile(GetDim(),GetSize());
-                    InitMacroList();
-                }
-                EnsureStructuredMacrosMatchCurrentSize();
+        private void mi_Open_Click(object sender,EventArgs e) {
+            using(OpenFileDialog sf=new OpenFileDialog()) {
+                sf.DefaultExt=".log";
+                sf.Filter="MC7D Log file (*.log)|*.log";
+                sf.RestoreDirectory=true;
+                if(sf.ShowDialog()==DialogResult.OK) OpenPuzzle(sf.FileName);
             }
+        }
+
+        void BeforePuzzleResize() {
+            // Only discard rebuildable data: a bad log must leave the old puzzle playable.
+            if(CubeView!=null) CubeView.CleanUp();
+        }
+
+        bool OpenPuzzle(string path) {
+            Cube7D loaded;
+            string error;
+            if(!Cube7D.TryLoad(path,Cube,BeforePuzzleResize,out loaded,out error)) {
+                MessageBox.Show("Cannot open file "+path+"\r\n\r\n"+error,"MC7D",
+                    MessageBoxButtons.OK,MessageBoxIcon.Error);
+                return false;
+            }
+
+            // ShowCube rebinds the new state and keeps buffers for identical coordinates.
+            bool reclaim=HasLargePuzzle;
+            Cube=loaded;
+            BindCube(Cube);
+            SetPuzzlePath(path);
+            RecordingMacroStatus=OldRecMacroStatus=REC_MACRO_NONE;
+            ClearPendingStructuredMacroState();
+            StructuredRecorder.Cancel();
+            NClicks=0; ClickQual=true;
+            LRevStack=0;
+            qSolved=Cube.CheckCube();
+            SetDim(Cube.D);
+            SetSize(Cube.N);
+            UpdateOrbitChips();
+            ShowCube(reclaim);
+            dxControl2.ParkCamera(true);
+
+            // On startup the constructor initializes Macros after loading settings.
+            if(Macros!=null && !Macros.CheckSize(Cube.D,Cube.N)) {
+                Macros=new CMacroFile(Cube.D,Cube.N);
+                InitMacroList();
+            }
+            EnsureStructuredMacrosMatchCurrentSize();
+            return true;
         }
 
         private void mi_Save_Click(object sender,EventArgs e) {
-            if(m_FileName==null) mi_SaveAs_Click(sender,e);
-            if(m_TRun) Cube.CTime=DateTime.Now.Ticks-m_TStart;
-            Cube.Save(m_FileName);
+            if(m_FileName==null) SavePuzzleAs(false);
+            else SavePuzzle(m_FileName,false);
         }
 
         private void mi_SaveAs_Click(object sender,EventArgs e) {
-            SaveFileDialog sf=new SaveFileDialog();
-            sf.RestoreDirectory=true;
-            sf.DefaultExt=".log";
-            sf.Filter="MC7D Log file (*.log)|*.log";
-            if(sf.ShowDialog()==DialogResult.OK) {
-                m_FileName=sf.FileName;
-                Text=m_FileName+" - MC7D";
-                if(m_TRun) Cube.CTime=DateTime.Now.Ticks-m_TStart;
-                Cube.Save(m_FileName);
-            }
+            SavePuzzleAs(false);
         }
 
         private void mi_SaveStripMarkersAs_Click(object sender,EventArgs e) {
-            SaveFileDialog sf=new SaveFileDialog();
-            sf.RestoreDirectory=true;
-            sf.DefaultExt=".log";
-            sf.Filter="MC7D Log file (*.log)|*.log";
-            if(sf.ShowDialog()==DialogResult.OK) {
-                if(m_TRun) Cube.CTime=DateTime.Now.Ticks-m_TStart;
-                Cube.SaveStripMarkers(sf.FileName);
+            SavePuzzleAs(true);
+        }
+
+        void SavePuzzleAs(bool stripMarkers) {
+            using(SaveFileDialog sf=new SaveFileDialog()) {
+                sf.RestoreDirectory=true;
+                sf.DefaultExt=".log";
+                sf.Filter="MC7D Log file (*.log)|*.log";
+                if(sf.ShowDialog()==DialogResult.OK) SavePuzzle(sf.FileName,stripMarkers);
             }
+        }
+
+        void SavePuzzle(string path,bool stripMarkers) {
+            if(m_Timer.Enabled) Cube.CTime=DateTime.Now.Ticks-m_TStart;
+            string error;
+            if(!Cube.TrySave(path,stripMarkers,out error)) {
+                MessageBox.Show("Cannot save file "+path+"\r\n\r\n"+error,"MC7D",
+                    MessageBoxButtons.OK,MessageBoxIcon.Error);
+                return;
+            }
+            // A stripped log is an export, not the new save target.
+            if(!stripMarkers) SetPuzzlePath(path);
         }
 
         private void mi_Exit_Click(object sender,EventArgs e) {
@@ -116,14 +141,14 @@ namespace _3dedit
         }
 
         void LoadSettings(string fn) {
-            if(File.Exists(fn)) {
-                try {
-                    StreamReader sr=new StreamReader(fn);
-                    string ln=sr.ReadLine();
-                    if(ln!="MC7D Settings") return;
-                    for(;;) {
-                        ln=sr.ReadLine();
-                        if(ln==null) break;
+            string lastFile=null;
+            try {
+                if(File.Exists(fn))
+                using(StreamReader sr=new StreamReader(fn)) {
+                    // A bad header should skip the settings, not puzzle initialization.
+                    bool validHeader=sr.ReadLine()=="MC7D Settings";
+                    string ln;
+                    while(validHeader && (ln=sr.ReadLine())!=null) {
                         string[] pars=ln.Split(' ');
                         switch(pars[0]) {
                             case "Size":
@@ -152,7 +177,7 @@ namespace _3dedit
                                     HighlightByColorsState = (CheckState)highlightMode;
                                 break;
                             case "FileName":
-                                m_FileName=ln.Substring(9);
+                                lastFile=ln.Substring(9);
                                 break;
                             case "DiffLight":
                                 DiffLight=int.Parse(pars[1]);
@@ -171,29 +196,17 @@ namespace _3dedit
                                 break;
                         }
                     }
-                    sr.Close();
-                } catch { }
-            }
+                }
+            } catch { }
 
             InitGeomSettings();
             SetLight();
-            if(m_FileName==null) NewScene();
-            else {
-                Text=m_FileName+" - MC7D";
-                m_pendingOrbitChipStates.Clear();
-                Cube=new Cube7D();
-                Cube.Load(m_FileName);
-                BindCube(Cube);
-                RebuildOrbitChips(false);
-                ShowCube();
-                SetDim(Cube.D); SetSize(Cube.N);
-                dxControl2.ParkCamera(true);
-                NClicks=0; ClickQual=true;
-                LRevStack=0;
-                qSolved=Cube.CheckCube();
-                EnsureStructuredMacrosMatchCurrentSize();
-
-
+            if(lastFile==null) NewScene();
+            else if(!OpenPuzzle(lastFile)) {
+                // A failed auto-open must not make Save overwrite the unreadable log.
+                SetDim(7);
+                SetSize(3);
+                NewScene();
             }
         }
 

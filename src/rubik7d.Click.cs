@@ -36,8 +36,8 @@ namespace _3dedit
                     case REC_MACRO_APPLY: RecordingMacroStatus = OldRecMacroStatus; break;
                 }
                 RedrawClickStatus();
-                if (AltHighlight) {
-                    AltHighlight = false;
+                if (Cube.IsTrackingPiece) {
+                    Cube.ClearPieceTracking();
                     ProcessHighLights();
                     Redraw();
                 }
@@ -50,8 +50,8 @@ namespace _3dedit
             if (ncl == 0) {   // first click
                 switch (act) {
                     case EAction.ActionCtrlClick: {
-                            bool rr = Cube.RotateCubeBySticker(stk);
-                            if (rr) {
+                            if (Cube.RotateCubeBySticker(stk)) {
+                                RefreshRecenterHighlights();
                                 Redraw();
                                 return;
                             }
@@ -71,22 +71,16 @@ namespace _3dedit
                             return;
                         }
                     case EAction.ActionCtrlRightClick: {
-                            bool rr = Cube.RotateCubeByStickerInverse(stk);
-                            if (rr) {
+                            if (Cube.RotateCubeByStickerInverse(stk)) {
+                                RefreshRecenterHighlights();
                                 Redraw();
-                                return;
                             }
                             return;
                         }
-                    case EAction.ActionShiftClick: {
-                            Cube.FindOtherStickers(stk);
-                            AltHighlight = true;
-                            Redraw();
-                            return;
-                        }
+                    case EAction.ActionShiftClick:
                     case EAction.ActionCtrlShiftClick: {
-                            Cube.FindAdjStickers(stk);
-                            AltHighlight = true;
+                            Cube.TrackPiece(stk);
+                            ProcessHighLights();
                             Redraw();
                             return;
                         }
@@ -137,13 +131,11 @@ namespace _3dedit
                                                 Cube.ApplyMacro(cmap, CurMacro.Code, CurMacro.LMacro, MacroReverse);
                                                 ProcessHighLights();
                                                 TestBuild();
-                                                Redraw();
                                             }
                                         }
                                         CurStructuredMacro = null;
                                         CurStructuredOverrideMasks = null;
                                         RecordingMacroStatus = OldRecMacroStatus;
-                                        RedrawClickStatus();
                                     }
                                 }
                             } else {
@@ -188,6 +180,7 @@ namespace _3dedit
                 if (ff != 0) {
                     if (RotateCube) {
                         rr = Cube.RotateCubeByStickers(fclick, ffrom, ff);
+                        if (rr) RefreshRecenterHighlights();
                     } else {
                         rr = Cube.Twist(fclick, ffrom, ff, TwistMask);
                         ProcessHighLights();

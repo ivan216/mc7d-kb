@@ -7,14 +7,33 @@ namespace _3dedit
 {
     public partial class KeybindsReference
     {
+        bool _displayPending;
+        bool _inputActive = true;
+
+        internal void SetInputActive(bool active)
+        {
+            _inputActive = active;
+            RefreshDisplay();
+        }
+
+        bool IsPressed(Keys key)
+        {
+            return _inputActive && (GetAsyncKeyState((int)key) & 0x8000) != 0;
+        }
+
         /// <summary>Call from the main form on key events to refresh the display.</summary>
         public void RefreshDisplay()
         {
-            if (!_collapsed) Invalidate();
+            // The message filter sees physical keys before the action updates modifiers.
+            // OnPaint reads both states, so one invalidation covers both requests.
+            if (_displayPending || _collapsed || !Visible) return;
+            _displayPending = true;
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            _displayPending = false;
             base.OnPaint(e);
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -41,7 +60,7 @@ namespace _3dedit
                 float rw = k.GW * scale;
                 float rh = k.GH * scale;
 
-                bool pressed = (GetAsyncKeyState((int)k.Code) & 0x8000) != 0;
+                bool pressed = IsPressed(k.Code);
                 bool hovered = i == _hoverIndex;
 
                 string desc = ResolveDescription(k);
