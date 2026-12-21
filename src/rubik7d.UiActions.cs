@@ -82,21 +82,7 @@ namespace _3dedit
             if(error != null && StructuredRecorder.IsRecording) {
                 MessageBox.Show(error);
             }
-            if(LRevStack>0) {
-                int r=RevStack[LRevStack-1,1];
-                if(r>=0) {
-                    int p=Cube.LPtr;
-                    if(p>=r) {
-                        using(StructuredRecorder.Suppress()) {
-                            Cube.ApplySeqReverse(RevStack[LRevStack-1,0],r);
-                        }
-                        ProcessHighLights();
-                    }
-                }
-                LRevStack--;
-            }
-            RedrawClickStatus();
-            Redraw();
+            FinishExtraTurns(false);
         }
 
         private void commutatorToolStripMenuItem_Click(object sender,EventArgs e) {
@@ -105,22 +91,26 @@ namespace _3dedit
             if(error != null && StructuredRecorder.IsRecording) {
                 MessageBox.Show(error);
             }
+            FinishExtraTurns(true);
+        }
+
+        private void FinishExtraTurns(bool commutator) {
+            int before=Cube.NTwists;
             if(LRevStack>0) {
-                int r=RevStack[LRevStack-1,1];
-                if(r>=0) {
-                    int p=Cube.LPtr;
-                    if(p>=r) {
-                        using(StructuredRecorder.Suppress()) {
-                            Cube.ApplySeqReverse(RevStack[LRevStack-1,0],r);
-                            Cube.ApplySeqReverse(r,p);
-                        }
-                        ProcessHighLights();
+                int frame=--LRevStack;
+                int split=RevStack[frame,1], end=Cube.LPtr;
+                if(split>=0 && end>=split) {
+                    using(StructuredRecorder.Suppress()) {
+                        Cube.ApplySeqReverse(RevStack[frame,0],split);
+                        if(commutator) Cube.ApplySeqReverse(split,end);
                     }
+                    ProcessHighLights();
                 }
-                LRevStack--;
             }
             RedrawClickStatus();
             Redraw();
+            // Treat the entire F3/F4 command as one move for solved detection.
+            if(Cube.NTwists!=before) TestBuild();
         }
 
         private void ShowRevStack() {

@@ -130,11 +130,12 @@ namespace _3dedit
         private void ReleaseAllKeyboardState()
         {
             // Some actions twist on key-up. Dispatch them all, then draw the final state once.
-            bool refresh = false;
+            bool refresh = false, anyTwist = false;
             foreach (var action in _activeKeyActions.Values)
             {
                 bool redraw = false, didTwist = false;
                 action.OnKeyUp(ref Cube, ref redraw, ref didTwist);
+                anyTwist |= didTwist;
                 if (redraw && NeedsKeyRedraw(action, didTwist)) refresh = true;
             }
             if (_activeKeyActions.Count != 0)
@@ -154,6 +155,7 @@ namespace _3dedit
                 ProcessHighLights();
                 Redraw();
             }
+            if (anyTwist) TestBuild();
         }
 
         private bool NeedsKeyRedraw(Keybindings.IAction action, bool didTwist)
@@ -244,7 +246,7 @@ namespace _3dedit
             SetStatusText(activeKeybind,$"Keybinds: {active}");
             foreach (ToolStripMenuItem item in activeKeybind.DropDownItems)
             {
-                item.Checked = item.Name == active;
+                item.Checked = item.Text == active;
             }
             RefreshKeybindsReferenceDisplay();
         }

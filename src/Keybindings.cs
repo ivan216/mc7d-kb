@@ -128,7 +128,7 @@ namespace _3dedit
 
         public bool CreateKeybindSet(string name)
         {
-            if (name.Length < 0)
+            if (string.IsNullOrEmpty(name) || name.Trim().Length == 0)
             {
                 MessageBox.Show($"Layout name cannot be blank");
                 return false;

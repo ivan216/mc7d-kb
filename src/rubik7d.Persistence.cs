@@ -9,6 +9,11 @@ namespace _3dedit
         string m_FileName=null;
         bool SettingsSaved=false;
 
+        void SetPuzzlePath(string path) {
+            m_FileName=path;
+            Text=path==null ? "MC7D" : path+" - MC7D";
+        }
+
         private void mi_Open_Click(object sender,EventArgs e) {
             using(OpenFileDialog sf=new OpenFileDialog()) {
                 sf.DefaultExt=".log";
@@ -36,8 +41,7 @@ namespace _3dedit
             bool reclaim=HasLargePuzzle;
             Cube=loaded;
             BindCube(Cube);
-            m_FileName=path;
-            Text=path+" - MC7D";
+            SetPuzzlePath(path);
             RecordingMacroStatus=OldRecMacroStatus=REC_MACRO_NONE;
             ClearPendingStructuredMacroState();
             StructuredRecorder.Cancel();
@@ -90,10 +94,7 @@ namespace _3dedit
                 return;
             }
             // A stripped log is an export, not the new save target.
-            if(!stripMarkers) {
-                m_FileName=path;
-                Text=path+" - MC7D";
-            }
+            if(!stripMarkers) SetPuzzlePath(path);
         }
 
         private void mi_Exit_Click(object sender,EventArgs e) {
@@ -141,14 +142,13 @@ namespace _3dedit
 
         void LoadSettings(string fn) {
             string lastFile=null;
-            if(File.Exists(fn)) {
-                try {
-                    StreamReader sr=new StreamReader(fn);
-                    string ln=sr.ReadLine();
-                    if(ln!="MC7D Settings") return;
-                    for(;;) {
-                        ln=sr.ReadLine();
-                        if(ln==null) break;
+            try {
+                if(File.Exists(fn))
+                using(StreamReader sr=new StreamReader(fn)) {
+                    // A bad header should skip the settings, not puzzle initialization.
+                    bool validHeader=sr.ReadLine()=="MC7D Settings";
+                    string ln;
+                    while(validHeader && (ln=sr.ReadLine())!=null) {
                         string[] pars=ln.Split(' ');
                         switch(pars[0]) {
                             case "Size":
@@ -196,9 +196,8 @@ namespace _3dedit
                                 break;
                         }
                     }
-                    sr.Close();
-                } catch { }
-            }
+                }
+            } catch { }
 
             InitGeomSettings();
             SetLight();

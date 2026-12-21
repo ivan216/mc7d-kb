@@ -216,11 +216,7 @@ namespace _3dedit
         {
             if (Cube == null) return;
             int maxVal = (1 << Cube.N) - 1;
-            // Reset grip state for axes beyond current dimension before syncing UI/model.
-            for (int i = Cube.D + 1; i <= 7; i++) {
-                GripAxisMask[i] = 0;
-                GripLayerNum[i] = 1;
-            }
+            // Keep inactive axes in sync with their checkboxes. Filtering only uses axes 1..D.
             SyncGripLayerNUDs(maxVal);
         }
 

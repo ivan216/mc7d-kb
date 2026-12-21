@@ -26,25 +26,7 @@ namespace _3dedit {
         void SaveAtomic(string fn,bool stripMarkers) {
             if(Cube==null || Seq==null)
                 throw new InvalidOperationException("No puzzle has been initialized.");
-            string target=Path.GetFullPath(fn);
-            string temp=Path.Combine(Path.GetDirectoryName(target),Path.GetRandomFileName());
-            // CreateNew ensures we only ever clean up a file we created ourselves.
-            FileStream file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None,
-                65536,FileOptions.WriteThrough);
-            try {
-                using(file)
-                using(StreamWriter writer=new StreamWriter(file)) {
-                    WriteLog(writer,stripMarkers);
-                }
-                // Never truncate or delete the original if replacement is unsupported.
-                if(File.Exists(target)) File.Replace(temp,target,null);
-                else File.Move(temp,target);
-            } catch {
-                try { File.Delete(temp); }
-                catch(IOException) { }
-                catch(UnauthorizedAccessException) { }
-                throw;
-            }
+            AtomicFile.Write(fn,writer => WriteLog(writer,stripMarkers));
         }
 
         void WriteLog(StreamWriter sw,bool stripMarkers) {
@@ -222,6 +204,30 @@ namespace _3dedit {
             LSeq=LPtr=imp.LSeq;
             LShuffle=imp.LShuffle;
             Recalculate();
+        }
+    }
+
+    internal static class AtomicFile {
+        internal static void Write(string fn,Action<StreamWriter> write) {
+            string target=Path.GetFullPath(fn);
+            string temp=Path.Combine(Path.GetDirectoryName(target),Path.GetRandomFileName());
+            // CreateNew ensures we only ever clean up a file we created ourselves.
+            FileStream file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None,
+                65536,FileOptions.WriteThrough);
+            try {
+                using(file)
+                using(StreamWriter writer=new StreamWriter(file)) {
+                    write(writer);
+                }
+                // Never truncate or delete the original if replacement is unsupported.
+                if(File.Exists(target)) File.Replace(temp,target,null);
+                else File.Move(temp,target);
+            } catch {
+                try { File.Delete(temp); }
+                catch(IOException) { }
+                catch(UnauthorizedAccessException) { }
+                throw;
+            }
         }
     }
 }

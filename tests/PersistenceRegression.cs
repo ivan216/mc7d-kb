@@ -3,6 +3,7 @@
 // bin\x86\Release\PersistenceRegression.exe
 using System;
 using System.IO;
+using System.Reflection;
 using _3dedit;
 
 static class PersistenceRegression {
@@ -35,7 +36,48 @@ static class PersistenceRegression {
         }
     }
 
+    static void CheckMacroFile(string dir) {
+        string path=Path.Combine(dir,"moves.dat"), copy=Path.Combine(dir,"copy.dat");
+        // Older versions wrote raw spaces on rename. Preserve both entries on reload.
+        File.WriteAllText(path,"MC7D Macro File\r\n4 3 2\r\nold name 1 1\r\n1 \r\n49 \r\nother 1 1\r\n2 \r\n73 \r\n");
+        const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        Type type=typeof(Cube7D).Assembly.GetType("_3dedit.CMacroFile",true);
+        var load=type.GetConstructor(flags,null,new Type[]{typeof(string)},null);
+        var rename=type.GetMethod("Rename",flags);
+        var save=type.GetMethod("SaveAs",flags);
+        object file=load.Invoke(new object[]{path});
+        Check(!(bool)rename.Invoke(file,new object[]{"other","old name"}),"Normalized name collision");
+        Check((bool)rename.Invoke(file,new object[]{"old_name","new name"}),"Rename failed");
+        save.Invoke(file,new object[]{copy});
+        object reloaded=load.Invoke(new object[]{copy});
+        var names=(string[])type.GetMethod("GetNamesList",flags).Invoke(reloaded,null);
+        Check(names.Length==2 && Array.IndexOf(names,"new_name")>=0 && Array.IndexOf(names,"other")>=0,
+            "Renamed macro file did not round trip");
+
+        string original=File.ReadAllText(path);
+        using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)) {
+            try {
+                save.Invoke(file,new object[]{path});
+                throw new Exception("Locked macro save succeeded");
+            } catch(TargetInvocationException ex) {
+                Check(ex.InnerException is IOException,"Wrong macro save error");
+            }
+        }
+        Check(File.ReadAllText(path)==original && (string)type.GetField("FileName",flags).GetValue(file)==copy,
+            "Failed macro save changed the original or the save target");
+        File.WriteAllText(copy,"MC7D Macro File\r\n4 3 1\r\n");
+        try {
+            load.Invoke(new object[]{copy});
+            throw new Exception("Truncated macro file accepted");
+        } catch(TargetInvocationException ex) {
+            Check(ex.InnerException is InvalidDataException,"Wrong macro load error");
+        }
+        File.Delete(path);
+        File.Delete(copy);
+    }
+
     static void Run(string dir) {
+        CheckMacroFile(dir);
         string path=Path.Combine(dir,"progress.log");
         string copy=Path.Combine(dir,"copy.log");
         string error;

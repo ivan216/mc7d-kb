@@ -294,12 +294,33 @@ static class StatusRegression {
         Check(timer.Enabled && time.Text.Contains("10:00:") && time.Width>width,"Clock did not expand");
         Call("SavePuzzle","progress.log",false);
         Check(timer.Enabled && cube.CTime>TimeSpan.FromHours(10).Ticks,"Running save");
+        Check(Get<string>("m_FileName")=="progress.log","Save did not bind path");
         Check((bool)Call("OpenPuzzle","progress.log") && !timer.Enabled,"Loaded clock running");
         Check(Get<Cube7D>("Cube").CTime==cube.CTime/10000*10000,"Saved time changed");
         Call("TestBuild");
         Check(timer.Enabled,"Clock did not resume");
         Call("mi_Reset_Click",null,EventArgs.Empty);
         Check(!timer.Enabled && time.Text.EndsWith("0:00:00.000"),"Reset clock");
+        Check(Get<string>("m_FileName")==null && form.Text=="MC7D","Reset kept save path");
+    }
+
+    static void CheckPuzzleChanges() {
+        var axis=Get<CheckBox>("cb_GripAxis5");
+        var layer=Get<NumericUpDown>("nud_GripLayer5");
+        foreach(string action in new[]{"mi_Scramble1_Click","mi_PuzzleSize2_Click","mi_Puzzle5D_Click"}) {
+            Check((bool)Call("OpenPuzzle","progress.log") && Get<string>("m_FileName")=="progress.log",
+                "Open did not bind path");
+            Call(action,null,EventArgs.Empty);
+            Check(Get<string>("m_FileName")==null && form.Text=="MC7D",action+" kept save path");
+        }
+        axis.CheckState=CheckState.Checked;
+        layer.Value=2;
+        Call("mi_Puzzle4D_Click",null,EventArgs.Empty);
+        Call("mi_Puzzle5D_Click",null,EventArgs.Empty);
+        Check(axis.Checked && Get<int[]>("GripAxisMask")[5]==1 && layer.Value==2 &&
+            Get<int[]>("GripLayerNum")[5]==2,"Axis state lost across dimension changes");
+        Call("btn_ResetHighlightSelection_Click",null,EventArgs.Empty);
+        Call("mi_Puzzle4D_Click",null,EventArgs.Empty);
     }
 
     [STAThread] static void Main() {
@@ -314,6 +335,7 @@ static class StatusRegression {
             using(form=new Form1 { ShowInTaskbar=false, Opacity=0 }) {
                 form.Show();
                 Run();
+                CheckPuzzleChanges();
                 CheckResize();
                 CheckInput();
                 CheckReference();

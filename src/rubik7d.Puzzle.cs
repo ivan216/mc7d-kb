@@ -55,20 +55,24 @@ namespace _3dedit
         }
 
         void TestBuild() {
-            if(qSolved) return;
-            if(Cube.LShuffle == 0) return;
-            if(!m_Timer.Enabled) {
+            if(!qSolved && Cube.LShuffle!=0 && !m_Timer.Enabled) {
                 m_TStart=DateTime.Now.Ticks-Cube.CTime;
                 m_Timer.Start();
             }
-            if(Cube.CheckCube()) {
+            CheckForSolve();
+        }
+
+        void CheckForSolve() {
+            if(qSolved || Cube.LShuffle==0 || !Cube.CheckCube()) return;
+            qSolved=true;
+            // History navigation must not start the clock or change a paused solve time.
+            if(m_Timer.Enabled) {
                 Cube.CTime=DateTime.Now.Ticks-m_TStart;
                 m_Timer.Stop();
-                UpdateTime();
-                RedrawClickStatus();
-                MessageBox.Show(string.Format("You have solved {0}^{1} cube scrambled by {2} twists.\r\nCongratulations!",Cube.N,Cube.D,Cube.LShuffle));
-                qSolved=true;
             }
+            UpdateTime();
+            RedrawClickStatus();
+            MessageBox.Show(string.Format("You have solved {0}^{1} cube scrambled by {2} twists.\r\nCongratulations!",Cube.N,Cube.D,Cube.LShuffle));
         }
 
         void ReleaseCubeView() {
@@ -96,6 +100,7 @@ namespace _3dedit
             next.Init(n,d,Cube);
             Cube=next;
             BindCube(Cube);
+            SetPuzzlePath(null);
             qSolved=true;
 
             if(rebuildOrbitChips) UpdateOrbitChips();
@@ -219,21 +224,19 @@ namespace _3dedit
         }
 
         private void mi_Undo_Click(object sender,EventArgs e) {
-            if(BlockStructuredRecordingUndoRedo()) return;
-            bool r=Cube.Undo();
-            if(r) {
-                if(AltHighlight) Redraw();
-                else { ProcessHighLights(); Redraw(); }
-            }
+            if(!BlockStructuredRecordingUndoRedo() && Cube.Undo()) AfterHistoryStep();
         }
 
         private void mi_Redo_Click(object sender,EventArgs e) {
-            if(BlockStructuredRecordingUndoRedo()) return;
-            bool r=Cube.Redo();
-            if(r) {
-                if(AltHighlight) Redraw();
-                else { ProcessHighLights(); Redraw(); }
-            }
+            if(!BlockStructuredRecordingUndoRedo() && Cube.Redo()) AfterHistoryStep();
+        }
+
+        private void AfterHistoryStep() {
+            if(!AltHighlight) ProcessHighLights();
+            Redraw();
+            // F3/F4 only check the final position but record each twist separately.
+            // Undo or redo may be the first time we check a solved intermediate position.
+            CheckForSolve();
         }
 
         private void mi_FullScramble_Click(object sender,EventArgs e) {
@@ -263,6 +266,7 @@ namespace _3dedit
         void Scramble(int N) {
             StructuredRecorder.Cancel();
             Cube.Scramble(N);
+            SetPuzzlePath(null);
             NClicks=0; ClickQual=true;
             LRevStack=0;
             RecordingMacroStatus=OldRecMacroStatus=REC_MACRO_NONE;
@@ -314,6 +318,8 @@ namespace _3dedit
             ProcessHighLights();
             if(frameCount%frameSkip!=0) DrawReplayFrame();
             else if(restoreTemporary) dxControl2.SetSceneChanged();
+            // Only the position where replay ends or is stopped counts, regardless of frame skip.
+            if(frameCount>0) CheckForSolve();
         }
 
         private void stopToolStripMenuItem_Click(object sender,EventArgs e) {

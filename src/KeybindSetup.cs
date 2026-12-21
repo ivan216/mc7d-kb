@@ -215,7 +215,7 @@ namespace _3dedit
             DialogResult res = td.ShowDialog(this);
             if (res.Equals(DialogResult.OK))
             {
-                string name = td.Value.Replace(' ', '_').Replace(',', '_');
+                string name = td.Value.Trim().Replace(' ', '_').Replace(',', '_');
                 if (keybinds.CreateKeybindSet(name))
                 {
                     CreateLayoutButton(name);
