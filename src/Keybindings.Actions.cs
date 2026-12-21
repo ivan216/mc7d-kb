@@ -148,9 +148,14 @@ namespace _3dedit
                 return this.axis.inverted ? -this.layerMask : this.layerMask;
             }
 
+            internal bool IsHeld(Cube7D cube)
+            {
+                return cube.Gripped[0] == axis.idx && cube.Gripped[1] == cube.NormGripMask(NormLayerMask());
+            }
+
             public void OnKeyDown(ref Cube7D Cube, ref bool redraw, ref bool didTwist)
             {
-                if (Cube.Grip(axis.idx, NormLayerMask())) redraw = true;
+                if (!IsHeld(Cube) && Cube.Grip(axis.idx, NormLayerMask())) redraw = true;
             }
 
             internal bool TryTwist(Cube7D cube, Twist twist)
@@ -166,8 +171,7 @@ namespace _3dedit
 
             public void OnKeyUp(ref Cube7D Cube, ref bool redraw, ref bool didTwist)
             {
-                int m0 = Cube.NormGripMask(this.NormLayerMask());
-                if (Cube.Gripped[0] == axis.idx && Cube.Gripped[1] == m0)
+                if (IsHeld(Cube))
                 {
                     Cube.Grip(-1, 1);
                     redraw = true;
@@ -460,8 +464,7 @@ namespace _3dedit
 
             public void OnKeyDown(ref Cube7D Cube, ref bool redraw, ref bool didTwist)
             {
-                Cube.LayerOverrides.Add(this);
-                redraw = true;
+                if (Cube.LayerOverrides.Add(this)) redraw = true;
             }
             public void OnKeyUp(ref Cube7D Cube, ref bool redraw, ref bool didTwist)
             {

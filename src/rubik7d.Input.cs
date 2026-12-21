@@ -66,6 +66,9 @@ namespace _3dedit
             bool redraw = false, didTwist = false;
             int prevStep = Cube?.partialTwist3c?.step ?? 0;
             action.OnKeyDown(ref Cube, ref redraw, ref didTwist);
+            // Even an unchanged grip or layer dismisses a temporary mouse highlight.
+            if (AltHighlight && (action is Keybindings.Layer || (action is Keybindings.Grip grip && grip.IsHeld(Cube))))
+                redraw = true;
             // Clear mouse click state when Twist3c grip is first set (step 0 to 1)
             if (Cube != null && prevStep == 0 && Cube.partialTwist3c.step == 1) {
                 NClicks = 0;

@@ -66,40 +66,40 @@ namespace _3dedit {
                     z0-=dz/2; dz*=2;
                 }
 
-                Coord[u][0]=Coord[u][6]=Coord[u][12]=Coord[u][18]=(float)x0;
-                Coord[u][3]=Coord[u][9]=Coord[u][15]=Coord[u][21]=(float)(x0+dx);
-                Coord[u][1]=Coord[u][4]=Coord[u][13]=Coord[u][16]=(float)y0;
-                Coord[u][7]=Coord[u][10]=Coord[u][19]=Coord[u][22]=(float)(y0+dy);
-                Coord[u][2]=Coord[u][5]=Coord[u][8]=Coord[u][11]=(float)z0;
-                Coord[u][14]=Coord[u][17]=Coord[u][20]=Coord[u][23]=(float)(z0+dz);
+                float[] pos=Coord[u++];
+                pos[0]=pos[6]=pos[12]=pos[18]=(float)x0;
+                pos[3]=pos[9]=pos[15]=pos[21]=(float)(x0+dx);
+                pos[1]=pos[4]=pos[13]=pos[16]=(float)y0;
+                pos[7]=pos[10]=pos[19]=pos[22]=(float)(y0+dy);
+                pos[2]=pos[5]=pos[8]=pos[11]=(float)z0;
+                pos[14]=pos[17]=pos[20]=pos[23]=(float)(z0+dz);
 
                 if(f!=0) {
                     int k=(f-1)/2,dk=2*(f&1)-1;
                     for(int i=0;i<24;i+=3) {
-                        float x=Coord[u][i+k];
+                        float x=pos[i+k];
                         double cf=1+(dk*x+0.5)*FExt;
-                        Coord[u][i]*=(float)cf;
-                        Coord[u][i+1]*=(float)cf;
-                        Coord[u][i+2]*=(float)cf;
-                        Coord[u][i+k]=(float)(x+dk*(1+FSep));
+                        pos[i]*=(float)cf;
+                        pos[i+1]*=(float)cf;
+                        pos[i+2]*=(float)cf;
+                        pos[i+k]=(float)(x+dk*(1+FSep));
                     }
                 }
-                double xmin=Coord[u][0],xmax=Coord[u][0];
-                double ymin=Coord[u][1],ymax=Coord[u][1];
-                double zmin=Coord[u][2],zmax=Coord[u][2];
+                double xmin=pos[0],xmax=pos[0];
+                double ymin=pos[1],ymax=pos[1];
+                double zmin=pos[2],zmax=pos[2];
                 for(int i=3;i<24;i+=3) {
-                    xmin=Math.Min(xmin,Coord[u][i]);
-                    xmax=Math.Max(xmax,Coord[u][i]);
-                    ymin=Math.Min(ymin,Coord[u][i+1]);
-                    ymax=Math.Max(ymax,Coord[u][i+1]);
-                    zmin=Math.Min(zmin,Coord[u][i+2]);
-                    zmax=Math.Max(zmax,Coord[u][i+2]);
+                    if(pos[i]<xmin) xmin=pos[i];
+                    if(pos[i]>xmax) xmax=pos[i];
+                    if(pos[i+1]<ymin) ymin=pos[i+1];
+                    if(pos[i+1]>ymax) ymax=pos[i+1];
+                    if(pos[i+2]<zmin) zmin=pos[i+2];
+                    if(pos[i+2]>zmax) zmax=pos[i+2];
                 }
-                Coord[u][24]=(float)((xmax+xmin)/2);
-                Coord[u][25]=(float)((ymax+ymin)/2);
-                Coord[u][26]=(float)((zmax+zmin)/2);
-                Coord[u][27]=(float)(MyMath.pyth(zmax-zmin,ymax-ymin,xmax-xmin)/2);
-                u++;
+                pos[24]=(float)((xmax+xmin)/2);
+                pos[25]=(float)((ymax+ymin)/2);
+                pos[26]=(float)((zmax+zmin)/2);
+                pos[27]=(float)(MyMath.pyth(zmax-zmin,ymax-ymin,xmax-xmin)/2);
             }
         }
 
@@ -185,7 +185,16 @@ namespace _3dedit {
                 }
                 int m=disp[D];
                 for(int i=0;i<D;i++) m+=disp[i]*buf[i];
-                StkMap[u++]=m;
+                // Blocks on the same display face differ only by a constant offset.
+                // Decode the first block in full, then just the first valid sticker of each.
+                int faceStart=a*NStk1;
+                if(u<faceStart+NStk0) {
+                    StkMap[u++]=m;
+                    continue;
+                }
+                int delta=m-StkMap[faceStart];
+                for(int i=0;i<NStk0;i++) StkMap[u++]=StkMap[faceStart+i]+delta;
+                p+=st0-1-p%st0; // Skip the rest of this padded block, including holes.
             }
         }
         public int GetStickers(out byte[] col,out int[] map,out float[][] coord,out BitArray hlight) {

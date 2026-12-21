@@ -96,6 +96,12 @@ static class StatusRegression {
         Check(progress.Value==12 && !scene.SceneChanged && cube.NTwists==1,"Twist3c cancellation");
         Key(Keys.G,true);
         var held=(BitArray)cube.HighLighted.Clone();
+        scene.SceneChanged=false;
+        Key(Keys.G,true);
+        Check(!scene.SceneChanged,"Repeated grip redrew scene");
+        TemporaryHighlight();
+        Key(Keys.G,true);
+        Check(scene.SceneChanged && !Get<bool>("AltHighlight"),"Repeated grip should restore highlight");
         Key(Keys.V,true); Key(Keys.V,false);
         Check(cube.Gripped[0]==Axis.W.idx,"Unavailable grip displaced held grip");
         TemporaryHighlight();
@@ -105,6 +111,12 @@ static class StatusRegression {
         scene.SceneChanged=false;
         Key(Keys.L,true);
         Check(scene.SceneChanged && cube.GetLayerMask()==2,"Layer under grip");
+        scene.SceneChanged=false;
+        Key(Keys.L,true);
+        Check(!scene.SceneChanged,"Repeated layer redrew scene");
+        TemporaryHighlight();
+        Key(Keys.L,true);
+        Check(scene.SceneChanged && !Get<bool>("AltHighlight"),"Repeated layer should restore highlight");
         Key(Keys.H,true);
         Call("ReleaseAllKeyboardState");
         Check(cube.NTwists==2 && cube.Gripped[0]==-1 && cube.LayerOverrides.Count==0,"Batch key release");

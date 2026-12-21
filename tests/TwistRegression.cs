@@ -90,6 +90,17 @@ static class TwistRegression {
         int events=0;
         cube.TwistExecuted+=delegate { events++; };
 
+        // Recenter to -dim swaps the first and last digits and flips the new last one.
+        cube.RotateCubeByFacet(-dim);
+        int size=n+2, last=cells.Length/size;
+        for(int i=0;i<map.Length;i++) {
+            int firstDigit=map[i]%size, lastDigit=map[i]/last;
+            int expected=map[i]+lastDigit-firstDigit+(size-1-firstDigit-lastDigit)*last;
+            if(cells[map[i]]==0 || cube.StkMap[i]!=expected)
+                throw new Exception("Incorrect recentered sticker "+i+" on "+n+"^"+dim);
+        }
+        cube.RotateCubeByFacet(1);
+
         foreach(int turns in new int[]{-1,1,2,3,4,5}) {
             if(turns!=1) cube.RotateCubeByFacet(-dim);
             cube.Grip(2,1);
@@ -117,6 +128,32 @@ static class TwistRegression {
                cube.NTwists!=0 || !scrambled.SequenceEqual(cells))
                 throw new Exception("Full undo did not stop at the scrambled position");
         }
+    }
+
+    static void CheckKeyRepeat() {
+        var cube=new Cube7D();
+        cube.Init(3,4);
+        var grip=new Keybindings.Grip(Axis.X,1); // Inverted axis, held mask is 4.
+        var layer=new Keybindings.Layer(2);
+        var twist=new Keybindings.Twist(Axis.Y,Axis.Z);
+        bool draw=false, turned=false;
+        for(int i=0;i<3;i++) {
+            draw=false;
+            grip.OnKeyDown(ref cube,ref draw,ref turned);
+            if(draw!=(i==0) || cube.Gripped[1]!=4) throw new Exception("Repeated grip");
+            draw=false;
+            layer.OnKeyDown(ref cube,ref draw,ref turned);
+            if(draw!=(i==0) || cube.GetLayerMask()!=2) throw new Exception("Repeated layer");
+            draw=turned=false;
+            twist.OnKeyDown(ref cube,ref draw,ref turned);
+            if(!draw || !turned || cube.NTwists!=i+1) throw new Exception("Suppressed repeated twist");
+        }
+        draw=false;
+        layer.OnKeyUp(ref cube,ref draw,ref turned);
+        if(!draw || cube.GetLayerMask()!=4) throw new Exception("Layer release after repeat");
+        draw=false;
+        grip.OnKeyUp(ref cube,ref draw,ref turned);
+        if(!draw || cube.Gripped[0]!=-1) throw new Exception("Grip release after repeat");
     }
 
     static void CheckShortcuts() {
@@ -170,6 +207,7 @@ static class TwistRegression {
     }
 
     static void Main() {
+        CheckKeyRepeat();
         CheckShortcuts();
         var cube=new Cube7D();
         for(int dim=7;dim>=4;dim--) CheckSolved(cube,2,dim);
