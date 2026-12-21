@@ -104,6 +104,7 @@ namespace _3dedit {
         }
 
         void InitCube() {
+            ClearPieceTracking();
             _colorMaskValid=false; // Includes scramble and history recalculation.
             // Three bits per tier: up to seven axes can contribute without a carry.
             int[] tierBits=new int[N+1];

@@ -93,6 +93,8 @@ namespace _3dedit {
             int layers=PaddedLayers(m0);
             int grip=Pow(N2,f0), dx=Pow(N2,f1), dy=Pow(N2,f2);
             RotateLayers(grip,dx,dy,layers,null);
+            // Undo/redo also come through here, bypassing TwistExecuted.
+            if (IsTrackingPiece) MoveTrackedPiece(grip,dx,dy,layers);
             RememberColorTwist(grip,dx,dy,layers);
         }
 

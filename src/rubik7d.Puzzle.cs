@@ -232,7 +232,7 @@ namespace _3dedit
         }
 
         private void AfterHistoryStep() {
-            if(!AltHighlight) ProcessHighLights();
+            ProcessHighLights();
             Redraw();
             // F3/F4 only check the final position but record each twist separately.
             // Undo or redo may be the first time we check a solved intermediate position.
@@ -276,7 +276,9 @@ namespace _3dedit
         }
 
         private bool NeedsReplayHighlight() {
-            return Cube != null && cb_HighlightByColors.CheckState != CheckState.Unchecked
+            if(Cube == null) return false;
+            if(Cube.IsTrackingPiece) return true;
+            return cb_HighlightByColors.CheckState != CheckState.Unchecked
                 && (HasSelection(FaceMask, 1, Cube.D)
                     || HasSelection(FaceMask, 8, 7 + Cube.D)
                     || HasSelection(NColMask, 1, Cube.D)
@@ -314,10 +316,8 @@ namespace _3dedit
                 Application.DoEvents();
                 if(!m_runUndo) break;
             }
-            bool restoreTemporary=AltHighlight;
             ProcessHighLights();
             if(frameCount%frameSkip!=0) DrawReplayFrame();
-            else if(restoreTemporary) dxControl2.SetSceneChanged();
             // Only the position where replay ends or is stopped counts, regardless of frame skip.
             if(frameCount>0) CheckForSolve();
         }

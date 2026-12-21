@@ -5,8 +5,14 @@ using System.Collections.Generic;
 namespace _3dedit {
 
     public partial class Cube7D {
+        // Absolute piece centers in the padded lattice; zero is never a center.
+        // The displayed position can lag behind during a macro or skipped frames.
+        int _trackedPiece, _displayedPiece;
+        internal bool IsTrackingPiece { get { return _trackedPiece != 0; } }
+        internal bool ShowPieceOnly { get { return IsTrackingPiece && Gripped[0] == -1; } }
+
         // Keep both caches independent of the renderer's HighLighted array,
-        // which can also be overwritten by a temporary mouse highlight.
+        // which can also be overwritten by the tracked piece.
         BitArray _filteredMask;
         int _cachedCounts;
         Dictionary<int,int> _cachedOrbits;
@@ -27,6 +33,12 @@ namespace _3dedit {
         // Null disables that filter. The held grip applies even with the sidebar off.
         public void UpdateHighlights(int[] colors, bool byPiece, int[] cubies,
             Dictionary<int,int> orbits, int[] gripAxes, int[] gripLayers) {
+            // A held grip temporarily shows the normal filtered layer instead.
+            if (ShowPieceOnly) {
+                ShowTrackedPiece();
+                return;
+            }
+            _displayedPiece = 0;
             BitArray positions = GetPositionMask(cubies, orbits, gripAxes, gripLayers);
             int included, excluded;
             SelectionBits(colors, out included, out excluded);
@@ -204,30 +216,44 @@ namespace _3dedit {
             }
         }
 
-        internal void FindOtherStickers(int stk) {
-            HighLighted.SetAll(false);
-            stk=StkMap[stk];
-            int v=1;
-            for(int i=0;i<D;i++) {
-                int s=(stk/v)%N2;
-                if(s==0) stk+=v;
-                else if(s==N+1) stk-=v;
-                v*=N2;
-            }
-            v=1;
-            for(int i=0;i<D;i++) {
-                if(Cube[stk+v]!=0) HighLighted[stk+v]=true;
-                if(Cube[stk-v]!=0) HighLighted[stk-v]=true;
-                v*=N2;
-            }
+        internal void TrackPiece(int sticker) {
+            int cell = StkMap[sticker];
+            int face = GetStickerFace(cell);
+            int stride = Pow(N2, Math.Abs(face) - 1);
+            _trackedPiece = face > 0 ? cell - stride : cell + stride;
         }
 
-        internal void FindAdjStickers(int stk) {
-            FindOtherStickers(stk);
+        internal void ClearPieceTracking() {
+            _trackedPiece = _displayedPiece = 0;
+        }
+
+        void MoveTrackedPiece(int grip, int dx, int dy, int layers) {
+            int layer = _trackedPiece / grip % N2;
+            if ((layers & (1 << layer)) == 0) return;
+            // Same quarter-turn as RotatePlane: (x, y) -> (N + 1 - y, x).
+            int x = _trackedPiece / dx % N2;
+            int y = _trackedPiece / dy % N2;
+            _trackedPiece += (N + 1 - y - x) * dx + (x - y) * dy;
+        }
+
+        void ShowTrackedPiece() {
+            if (_displayedPiece == _trackedPiece) return;
+            if (_displayedPiece == 0) HighLighted.SetAll(false);
+            else SetPieceHighlight(_displayedPiece, false);
+            SetPieceHighlight(_trackedPiece, true);
+            _displayedPiece = _trackedPiece;
+        }
+
+        void SetPieceHighlight(int center, bool light) {
+            for (int axis = 0, v = 1; axis < D; axis++, v *= N2) {
+                if (Cube[center + v] != 0) HighLighted[center + v] = light;
+                if (Cube[center - v] != 0) HighLighted[center - v] = light;
+            }
         }
 
         // Highlight all stickers belonging to pieces in the same orbit as the clicked sticker
         internal void FindStickersByOrbit(int stk) {
+            ClearPieceTracking();
             HighLighted.SetAll(false);
             int targetKey=GetOrbitKey(StkMap[stk]);
             for(int i=0;i<NC;i++)

@@ -36,7 +36,8 @@ namespace _3dedit
                     case REC_MACRO_APPLY: RecordingMacroStatus = OldRecMacroStatus; break;
                 }
                 RedrawClickStatus();
-                if (AltHighlight) {
+                if (Cube.IsTrackingPiece) {
+                    Cube.ClearPieceTracking();
                     ProcessHighLights();
                     Redraw();
                 }
@@ -76,15 +77,10 @@ namespace _3dedit
                             }
                             return;
                         }
-                    case EAction.ActionShiftClick: {
-                            Cube.FindOtherStickers(stk);
-                            AltHighlight = true;
-                            Redraw();
-                            return;
-                        }
+                    case EAction.ActionShiftClick:
                     case EAction.ActionCtrlShiftClick: {
-                            Cube.FindAdjStickers(stk);
-                            AltHighlight = true;
+                            Cube.TrackPiece(stk);
+                            ProcessHighLights();
                             Redraw();
                             return;
                         }

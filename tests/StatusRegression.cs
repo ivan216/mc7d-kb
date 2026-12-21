@@ -34,10 +34,14 @@ static class StatusRegression {
         Call(down ? "KeyDownEvt" : "KeyUpEvt",form,new KeyEventArgs(key));
     }
 
-    static void TemporaryHighlight() {
+    static bool TrackingPiece() {
+        return (bool)typeof(Cube7D).GetProperty("IsTrackingPiece",Private).GetValue(Get<Cube7D>("Cube"),null);
+    }
+
+    static void TrackPiece() {
         var cube=Get<Cube7D>("Cube");
-        typeof(Cube7D).GetMethod("FindOtherStickers",Private).Invoke(cube,new object[]{0});
-        typeof(Form1).GetField("AltHighlight",Private).SetValue(form,true);
+        typeof(Cube7D).GetMethod("TrackPiece",Private).Invoke(cube,new object[]{0});
+        Call("ProcessHighLights");
         Get<DXControl>("dxControl2").Scene.SceneChanged=false;
     }
 
@@ -99,14 +103,14 @@ static class StatusRegression {
         scene.SceneChanged=false;
         Key(Keys.G,true);
         Check(!scene.SceneChanged,"Repeated grip redrew scene");
-        TemporaryHighlight();
+        TrackPiece();
         Key(Keys.G,true);
-        Check(scene.SceneChanged && !Get<bool>("AltHighlight"),"Repeated grip should restore highlight");
+        Check(!scene.SceneChanged && TrackingPiece(),"Repeated grip disturbed tracking");
+        for(int i=0;i<held.Length;i++) Check(held[i]==cube.HighLighted[i],"Grip must take priority");
         Key(Keys.V,true); Key(Keys.V,false);
         Check(cube.Gripped[0]==Axis.W.idx,"Unavailable grip displaced held grip");
-        TemporaryHighlight();
         layer.Value=2;
-        Check(scene.SceneChanged && !Get<bool>("AltHighlight"),"Restore temporary highlight");
+        Check(scene.SceneChanged && !TrackingPiece(),"Filter edit did not stop tracking");
         for(int i=0;i<held.Length;i++) Check(held[i]==cube.HighLighted[i],"Lost grip highlight");
         scene.SceneChanged=false;
         Key(Keys.L,true);
@@ -114,15 +118,18 @@ static class StatusRegression {
         scene.SceneChanged=false;
         Key(Keys.L,true);
         Check(!scene.SceneChanged,"Repeated layer redrew scene");
-        TemporaryHighlight();
+        TrackPiece();
         Key(Keys.L,true);
-        Check(scene.SceneChanged && !Get<bool>("AltHighlight"),"Repeated layer should restore highlight");
+        Check(!scene.SceneChanged && TrackingPiece(),"Repeated layer disturbed tracking");
         Key(Keys.H,true);
         Call("ReleaseAllKeyboardState");
         Check(cube.NTwists==2 && cube.Gripped[0]==-1 && cube.LayerOverrides.Count==0,"Batch key release");
-        TemporaryHighlight();
+        Check(TrackingPiece(),"Batch key release lost tracked piece");
+        scene.SceneChanged=false;
         Key(Keys.L,true); Key(Keys.L,false);
-        Check(scene.SceneChanged && !Get<bool>("AltHighlight"),"Layer should clear temporary highlight");
+        Check(!scene.SceneChanged && TrackingPiece(),"Standalone layer disturbed tracking");
+        Call("btn_ResetHighlightSelection_Click",null,EventArgs.Empty);
+        Check(!TrackingPiece(),"Reset filters did not stop tracking");
     }
 
     static void CheckReference() {
@@ -248,10 +255,11 @@ static class StatusRegression {
         Check(cube.NTwists==5 && counter.frames==1 && !dx.Scene.SceneChanged,"Interrupted replay");
         dx.RemoveMesh(counter);
         mode.CheckState=CheckState.Unchecked;
-        TemporaryHighlight();
+        TrackPiece();
+        Check((bool)Call("NeedsReplayHighlight"),"Tracking requires replay updates even with filters off");
         skip.Value=1;
         Call("mi_FullRedo_Click",null,EventArgs.Empty);
-        Check(!Get<bool>("AltHighlight") && dx.Scene.SceneChanged,"Replay must show restored highlight");
+        Check(TrackingPiece() && !dx.Scene.SceneChanged,"Replay lost tracking or requested an extra frame");
     }
 
     static void Run() {

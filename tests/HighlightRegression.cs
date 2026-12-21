@@ -108,6 +108,15 @@ class HighlightRegression {
         Check(byPiece);
         axes[1] = 0;
         Check(byPiece); // Restoring hidden positions must not lose their color matches.
+        // A background click must restore the color filter at its new position,
+        // even if its pending turn was hidden by the right-click selection.
+        typeof(Cube7D).GetMethod("TrackPiece", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(cube, new object[] { 0 });
+        cube.MakeTwist(2, 0, 1, 1);
+        cube.UpdateHighlights(null, false, null, null, null, null);
+        typeof(Cube7D).GetMethod("ClearPieceTracking", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(cube, null);
+        Check(byPiece);
         cube.Grip(2, 1);
         Check(byPiece);
         cube.Grip(-1, 1);
@@ -179,6 +188,72 @@ class HighlightRegression {
             if (rendered[i] != expected) throw new Exception("Clicked orbit at " + i);
         }
         checks++;
+    }
+
+    // Mark the selected stickers in the real lattice. RotatePlane moves these
+    // labels independently of the center-coordinate shortcut used by tracking.
+    void MarkPiece(int sticker) {
+        int target = cube.StkMap[sticker];
+        for (int i = 0; i < cells.Length; i++) {
+            if (cells[i] == 0) continue;
+            if (cells[i] == 15) cells[i] = 1;
+            int axis = 1;
+            while (axis <= cube.D && Layer(i, axis) == Layer(target, axis)) axis++;
+            if (axis > cube.D) cells[i] = 15;
+        }
+        typeof(Cube7D).GetMethod("TrackPiece", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(cube, new object[] { sticker });
+        CheckTrackedPiece();
+    }
+
+    void CheckTrackedPiece() {
+        cube.UpdateHighlights(colors, true, cubies, null, axes, layers);
+        for (int i = 0; i < cells.Length; i++)
+            if (rendered[i] != (cells[i] == 15))
+                throw new Exception(string.Format("Tracked piece {0}^{1}, step {2}, cell {3}", cube.N, cube.D, checks, i));
+        checks++;
+    }
+
+    void CheckTracking() {
+        MarkPiece(0);
+        int all = (1 << cube.N) - 1;
+        cube.Twist(1, 2, cube.D, all);
+        CheckTrackedPiece();
+        cube.Undo();
+        CheckTrackedPiece();
+        cube.Redo();
+        CheckTrackedPiece();
+        cube.RotateCubeByFacet(-2);
+        CheckTrackedPiece();
+        MarkPiece(cube.StkMap.Length / 2);
+        cube.Grip(2, 1);
+        Check(); // Held grip and sidebar filters take priority.
+        cube.Twist(-2, 1, 3, all);
+        cube.Grip(-1, 1);
+        CheckTrackedPiece();
+        cube.Twist(-1, cube.D, 2, all);
+        CheckTrackedPiece();
+
+        int start = cube.LPtr;
+        cube.StartMacro();
+        cube.Twist(-1, 2, 3, 1);
+        cube.Twist(2, 3, 4, all & 5);
+        cube.Twist(3, 4, 1, all);
+        cube.StopMacro();
+        CheckTrackedPiece();
+        cube.Undo();
+        CheckTrackedPiece();
+        cube.Redo();
+        CheckTrackedPiece();
+        cube.ApplySeqReverse(start, cube.LPtr);
+        CheckTrackedPiece();
+        while (cube.Undo()) {}
+        CheckTrackedPiece();
+        while (cube.Redo()) {}
+        CheckTrackedPiece();
+        typeof(Cube7D).GetMethod("Scramble", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(cube, new object[] { 1 });
+        Check(); // No tracking across a new scramble.
     }
 
     void Run(int n, int d) {
@@ -271,6 +346,7 @@ class HighlightRegression {
         Check();
         cubies[2] = 1;
         Check();
+        CheckTracking();
     }
 
     static void Main() {

@@ -7,7 +7,6 @@ namespace _3dedit
 {
     public partial class Form1
     {
-        bool AltHighlight=false;
         int[] NColMask;  // -1: only unhighlight, 0: normal (Indeterminate), 1: only highlight
         bool MaskStickers = false;  // true: exclude unchecked stickers from mesh (unclickable), false: only dim them
         CheckState HighlightByColorsState = CheckState.Unchecked;
@@ -28,7 +27,7 @@ namespace _3dedit
         private void RefreshRecenterHighlights()
         {
             // Only axis filters and the held grip depend on the current orientation.
-            if (AltHighlight) return;
+            if (Cube.ShowPieceOnly) return;
             if (Cube.Gripped[0] != -1 || (cb_HighlightByColors.CheckState != CheckState.Unchecked
                 && HasSelection(GripAxisMask, 1, Cube.D)))
                 ProcessHighLights();
@@ -36,9 +35,9 @@ namespace _3dedit
 
         private void ProcessHighLights()
         {
-            AltHighlight = false;
             CheckState mode = cb_HighlightByColors.CheckState;
-            bool enabled = mode != CheckState.Unchecked;
+            // Don't poll the orbit controls while the tracked piece overrides all filters.
+            bool enabled = mode != CheckState.Unchecked && !Cube.ShowPieceOnly;
             Cube.UpdateHighlights(enabled ? FaceMask : null, mode == CheckState.Checked,
                 enabled ? NColMask : null, enabled ? GetOrbitFilterMask() : null,
                 enabled ? GripAxisMask : null, GripLayerNum);
@@ -46,8 +45,9 @@ namespace _3dedit
 
         private void RefreshFilterSelection()
         {
-            // Disabled filters cannot change a held grip. Still dismiss a temporary mouse highlight.
-            if (cb_HighlightByColors.CheckState == CheckState.Unchecked && !AltHighlight) return;
+            // Even a disabled filter edit dismisses the right-click selection.
+            if (cb_HighlightByColors.CheckState == CheckState.Unchecked && !Cube.IsTrackingPiece) return;
+            Cube.ClearPieceTracking();
             ProcessHighLights();
             Redraw();
         }
@@ -76,16 +76,14 @@ namespace _3dedit
                 FaceMask[12]=chstate(cb_Col12.CheckState);
                 FaceMask[13]=chstate(cb_Col13.CheckState);
                 FaceMask[14]=chstate(cb_Col14.CheckState);
-                if(cb_HighlightByColors.CheckState!=CheckState.Unchecked){
-                    ProcessHighLights();
-                    Redraw();
-                }
+                RefreshFilterSelection();
             }
         }
 
         private void cb_HighlightByColors_CheckedChanged(object sender,EventArgs e) {
             HighlightByColorsState = cb_HighlightByColors.CheckState;
             if(m_setgeom || Cube == null) return;
+            Cube.ClearPieceTracking();
             ProcessHighLights();
             Redraw();
         }
