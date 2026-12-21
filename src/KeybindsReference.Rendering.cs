@@ -8,6 +8,18 @@ namespace _3dedit
     public partial class KeybindsReference
     {
         bool _displayPending;
+        bool _inputActive = true;
+
+        internal void SetInputActive(bool active)
+        {
+            _inputActive = active;
+            RefreshDisplay();
+        }
+
+        bool IsPressed(Keys key)
+        {
+            return _inputActive && (GetAsyncKeyState((int)key) & 0x8000) != 0;
+        }
 
         /// <summary>Call from the main form on key events to refresh the display.</summary>
         public void RefreshDisplay()
@@ -48,7 +60,7 @@ namespace _3dedit
                 float rw = k.GW * scale;
                 float rh = k.GH * scale;
 
-                bool pressed = (GetAsyncKeyState((int)k.Code) & 0x8000) != 0;
+                bool pressed = IsPressed(k.Code);
                 bool hovered = i == _hoverIndex;
 
                 string desc = ResolveDescription(k);

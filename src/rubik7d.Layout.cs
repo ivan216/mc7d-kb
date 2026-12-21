@@ -490,6 +490,14 @@ namespace _3dedit
             base.OnActivated(e);
             if (!NonViewportUiHasFocus())
                 dxControl2.Focus();
+            KeybindsRef?.SetInputActive(true);
+        }
+
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            // Modal dialogs can consume the key-up that would normally refresh the reference.
+            KeybindsRef?.SetInputActive(false);
         }
 
         private void UpdateToggleButtonPosition() {
